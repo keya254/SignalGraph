@@ -1,8 +1,9 @@
 import * as repo from './repo';
 import { enrichWithGraph } from './teamworkGraph';
 
-const NODE_COLORS = {
-  service: { border: '#85B8FF', background: '#E9F2FF' },
+const COLORS = {
+  service: { border: '#AE2E24', background: '#FFECEA' },
+  impacted: { border: '#F5CD47', background: '#FFFAE6' },
   owner: { border: '#DFE1E6', background: '#F7F8F9' },
   incident: { border: '#85B8FF', background: '#E9F2FF' },
   runbook: { border: '#7EE2B8', background: '#E6FCF3' },
@@ -10,8 +11,8 @@ const NODE_COLORS = {
   team: { border: '#B8ACF6', background: '#F3F0FF' },
 };
 
-function graphNode(id, label, x, y, provenance) {
-  const palette = NODE_COLORS[id] || NODE_COLORS[String(id).split('-')[0]] || NODE_COLORS.owner;
+function graphNode(id, label, x, y, provenance, kind) {
+  const c = COLORS[kind] || COLORS.owner;
   return {
     id,
     position: { x, y },
@@ -19,8 +20,8 @@ function graphNode(id, label, x, y, provenance) {
     style: {
       padding: 12,
       borderRadius: 8,
-      border: `1.5px solid ${palette.border}`,
-      background: palette.background,
+      border: `1.5px solid ${c.border}`,
+      background: c.background,
       fontSize: 13,
       lineHeight: 1.45,
       fontWeight: 600,
@@ -31,13 +32,22 @@ function graphNode(id, label, x, y, provenance) {
   };
 }
 
-function graphEdge(id, source, target) {
-  return { id, source, target, animated: true, style: { stroke: '#6554C0' } };
+// Clear, directional, animated edge with an arrowhead and an optional status label.
+function graphEdge(id, source, target, color = '#6554C0', label) {
+  return {
+    id,
+    source,
+    target,
+    type: 'smoothstep',
+    animated: true,
+    label,
+    labelStyle: { fill: color, fontSize: 11, fontWeight: 600 },
+    labelBgStyle: { fill: '#FFFFFF', fillOpacity: 0.85 },
+    markerEnd: { type: 'arrowclosed', color, width: 22, height: 22 },
+    style: { stroke: color, strokeWidth: 2 },
+  };
 }
 
-// Builds the Incident Explorer view model for a Jira issue.
-// The base graph is a local mapping; when a Teamwork Graph query is configured and a
-// user AR I is supplied, it is enriched with real graph teams (per-node provenance).
 export async function getIncidentContext(issueKey, options = {}) {
   const userAri = options.userAri || null;
   if (!issueKey) {
@@ -63,19 +73,29 @@ export async function getIncidentContext(issueKey, options = {}) {
   const hasRunbook = Boolean(asset && asset.runbookPageId);
 
   const nodes = [
-    graphNode('service', `Service: ${incident.assetId}`, 0, 120, 'SignalGraph mapping'),
-    graphNode('owner', ownerLabel, 0, 0, 'SignalGraph mapping'),
-    graphNode('incident', `Incident: ${issueKey}`, 230, 60, 'Jira'),
-    graphNode('runbook', hasRunbook ? `Runbook: page ${asset.runbookPageId}` : 'Runbook: not configured', 460, 0, hasRunbook ? 'Confluence (configured)' : 'unavailable'),
-    graphNode('release', 'Recent release', 460, 150, 'unavailable (local)'),
+    graphNode('incident', `Incident: ${issueKey}`, 0, 150, 'Jira', 'incident'),
+    graphNode('runbook', hasRunbook ? `Runbook: page ${asset.runbookPageId}` : 'Runbook: not configured', 0, 350, hasRunbook ? 'Confluence (configured)' : 'unavailable', 'runbook'),
+    graphNode('release', 'Recent release', 0, 520, 'unavailable (local)', 'release'),
+    graphNode('service', `Service (affected): ${incident.assetId}`, 320, 150, 'SignalGraph mapping (affected)', 'service'),
+    graphNode('owner', ownerLabel, 640, 20, 'SignalGraph mapping', 'owner'),
   ];
 
   const edges = [
-    graphEdge('e1', 'service', 'owner'),
-    graphEdge('e2', 'service', 'incident'),
-    graphEdge('e3', 'incident', 'runbook'),
-    graphEdge('e4', 'incident', 'release'),
+    graphEdge('e-svc-inc', 'service', 'incident', '#0C66E4', 'signal'),
+    graphEdge('e-svc-owner', 'service', 'owner', '#6554C0', 'owner'),
+    graphEdge('e-inc-runbook', 'incident', 'runbook', '#216E4E', 'runbook'),
+    graphEdge('e-inc-release', 'incident', 'release', '#974F0C', 'recent change'),
   ];
+
+  // Impact propagation: affected service -> downstream services (illustrative local mapping).
+  const impacted = Array.isArray(asset && asset.impactedServices) ? asset.impactedServices : [];
+  let prev = 'service';
+  impacted.forEach((svc, i) => {
+    const id = `impact-${i}`;
+    nodes.push(graphNode(id, `Affected: ${svc}`, 320, 350 + i * 120, 'SignalGraph mapping (impact)', 'impacted'));
+    edges.push(graphEdge(`e-impact-${i}`, prev, id, '#AE2E24', 'impacts'));
+    prev = id;
+  });
 
   const enriched = await enrichWithGraph({ nodes, edges }, userAri);
 

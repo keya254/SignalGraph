@@ -103,8 +103,8 @@ export async function enrichWithGraph(baseGraph, userAri) {
       const id = `team-${team.id || i}`;
       nodes.push({
         id,
-        position: { x: 0, y: 240 + i * 100 },
-        data: { label: `Team: ${team.displayName}\n(Teamwork Graph)` },
+        position: { x: 640, y: 160 + i * 120 },
+        data: { label: `Your team: ${team.displayName}\n(Teamwork Graph)` },
         style: {
           padding: 12,
           borderRadius: 8,
@@ -118,7 +118,18 @@ export async function enrichWithGraph(baseGraph, userAri) {
           color: '#172B4D',
         },
       });
-      edges.push({ id: `e-owner-${id}`, source: 'owner', target: id, animated: true, style: { stroke: '#6554C0' } });
+      edges.push({
+        id: `e-owner-${id}`,
+        source: 'owner',
+        target: id,
+        type: 'smoothstep',
+        animated: true,
+        label: 'member',
+        labelStyle: { fill: '#6554C0', fontSize: 11, fontWeight: 600 },
+        labelBgStyle: { fill: '#FFFFFF', fillOpacity: 0.85 },
+        markerEnd: { type: 'arrowclosed', color: '#6554C0', width: 22, height: 22 },
+        style: { stroke: '#6554C0', strokeWidth: 2 },
+      });
     });
     return { graph: { nodes, edges }, graphStatus: 'ok', teams };
   } catch (e) {

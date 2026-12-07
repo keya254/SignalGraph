@@ -32,6 +32,7 @@ export async function trigger(event) {
     demoAsset = await ensureAsset('payments-api-prod', {
       projectKey: 'MOBL',
       runbookPageId: '262295',
+      impactedServices: ['checkout-service', 'storefront-web', 'order-events'],
     });
   } catch (e) {
     demoAsset = { error: String(e) };

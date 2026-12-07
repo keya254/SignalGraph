@@ -83,19 +83,21 @@ export async function listAssets() {
   return Promise.all(ids.map(getAsset));
 }
 
-// Ensures an asset mapping exists. Used by diagnostics/seed (idempotent).
+// Ensures an asset mapping exists (idempotent). Merges defaults into an existing
+// asset so newly added fields (e.g. impactedServices) can be seeded without wiping
+// values already stored.
 export async function ensureAsset(externalId, defaults = {}) {
   const existing = await getAsset(externalId);
-  if (existing) return existing;
-  const asset = {
+  const merged = {
     externalId,
     environment: 'production',
     ownerAccountId: null,
     ...defaults,
-    verifiedAt: new Date().toISOString(),
+    ...(existing || {}),
+    verifiedAt: (existing && existing.verifiedAt) || new Date().toISOString(),
   };
-  await putAsset(asset);
-  return asset;
+  await putAsset(merged);
+  return merged;
 }
 
 // ---- Correlations ----------------------------------------------------------
