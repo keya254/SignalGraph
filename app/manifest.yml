@@ -1,0 +1,50 @@
+modules:
+  jira:globalPage:
+    - key: jira-global-page
+      resource: main-ui-kit/entry
+      resolver:
+        function: resolver
+      render: native
+      title: Global page
+  jira:issuePanel:
+    - key: jira-issue-panel
+      resource: explorer
+      resolver:
+        function: resolver-2
+      title: SignalGraph Explorer
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+  function:
+    - key: resolver
+      handler: jira-global-page.handler
+    - key: resolver-2
+      handler: jira-issue-panel.handler
+    - key: diag-trigger
+      handler: diagnostics.trigger
+    - key: intake-trigger
+      handler: intake-trigger.trigger
+  webtrigger:
+    - key: diagnostics
+      function: diag-trigger
+    - key: intake
+      function: intake-trigger
+resources:
+  - key: main-ui-kit
+    path: src/frontend/main-ui-kit
+    entry:
+      entry: jira-global-page.jsx
+  - key: explorer
+    path: build/explorer
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:jira-user
+    - read:page:confluence
+    - read:space:confluence
+    - storage:app
+app:
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+    architecture: arm64
+  id: ari:cloud:ecosystem::app/cfc29081-e319-4da1-9121-0c2ea0db69bf
