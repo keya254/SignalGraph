@@ -1,28 +1,40 @@
+import { fetchLimited } from '../http.js';
+import { resolveSameOrigin } from '../urlGuard.js';
+
+function originOf(raw) {
+  try {
+    return new URL(raw).origin;
+  } catch {
+    return '';
+  }
+}
+
 // Simple, defensive hygiene scan (not a pentest). Emits findings as signals.
 export async function checkSecurityScan(monitor) {
-  const url = monitor.url;
-  const timeoutMs = Number(monitor.timeoutMs || 5000);
-  const requiredHeaders = (monitor.requiredHeaders || [
-    'strict-transport-security',
-    'content-security-policy',
-    'x-content-type-options',
-    'x-frame-options',
-    'referrer-policy',
-  ]).map((h) => h.toLowerCase());
+  const requiredHeaders = (
+    monitor.requiredHeaders || [
+      'strict-transport-security',
+      'content-security-policy',
+      'x-content-type-options',
+      'x-frame-options',
+      'referrer-policy',
+    ]
+  ).map((h) => h.toLowerCase());
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
   const findings = [];
-  let observed = {};
+  let observedStatus = null;
+  let headers = {};
   try {
-    const res = await fetch(url, { method: 'GET', signal: controller.signal, redirect: 'manual' });
-    const headers = {};
-    for (const [k, v] of res.headers.entries()) headers[k.toLowerCase()] = v;
-    observed = { status: res.status, headers };
+    const res = await fetchLimited(monitor.url, monitor, { method: 'GET', readBody: false, redirect: 'return' });
+    headers = res.headers || {};
+    observedStatus = res.status;
 
-    const u = new URL(url);
+    const u = new URL(res.url);
     if (u.protocol !== 'https:') {
       findings.push({ type: 'no_https', severity: 'high', detail: `URL uses ${u.protocol}` });
+    }
+    if (res.status >= 300 && res.status < 400) {
+      findings.push({ type: 'redirect', severity: 'low', status: res.status });
     }
     for (const h of requiredHeaders) {
       if (!headers[h]) findings.push({ type: 'missing_header', severity: 'medium', header: h });
@@ -32,14 +44,23 @@ export async function checkSecurityScan(monitor) {
       findings.push({ type: 'cookie_flags', severity: 'medium', detail: 'Set-Cookie missing Secure/HttpOnly' });
     }
     const xpw = headers['x-powered-by'];
-    if (xpw) findings.push({ type: 'server_fingerprint', severity: 'low', detail: `x-powered-by: ${xpw}` });
+    if (xpw) {
+      findings.push({
+        type: 'server_fingerprint',
+        severity: 'low',
+        detail: `x-powered-by: ${String(xpw).slice(0, 100)}`,
+      });
+    }
 
     // Optional: flag exposed common paths (only if explicitly configured).
     const exposedPaths = monitor.exposedPaths || [];
     for (const p of exposedPaths) {
       try {
-        const r = await fetch(new URL(p, url).toString(), { method: 'GET', redirect: 'manual' });
-        if (r.status === 200) findings.push({ type: 'exposed_path', severity: 'high', path: p, status: r.status });
+        const target = resolveSameOrigin(monitor.url, p, monitor).toString();
+        const r = await fetchLimited(target, monitor, { method: 'GET', readBody: false, redirect: 'return' });
+        if (r.status === 200) {
+          findings.push({ type: 'exposed_path', severity: 'high', path: p, status: r.status });
+        }
       } catch {
         // ignore probe errors for optional paths
       }
@@ -49,11 +70,12 @@ export async function checkSecurityScan(monitor) {
       ok: false,
       status: 'open',
       severity: 'high',
-      summary: `Security scan error: ${String(e && e.name === 'AbortError' ? 'timeout' : e.message || e)}`,
-      evidence: { url, error: String(e) },
+      summary: `Security scan error: ${String((e && e.message) || e)}`,
+      evidence: {
+        url: originOf(monitor.url),
+        error: String((e && e.message) || e).slice(0, 300),
+      },
     };
-  } finally {
-    clearTimeout(timer);
   }
 
   const ok = findings.length === 0;
@@ -67,8 +89,17 @@ export async function checkSecurityScan(monitor) {
     status: ok ? 'recovered' : 'open',
     severity: ok ? 'low' : maxSev,
     summary: ok
-      ? `Security scan clean (${url})`
-      : `Security findings (${findings.length}): ${findings.map((f) => f.type + (f.header ? ':' + f.header : '') + (f.path ? ':' + f.path : '')).join(', ')}`,
-    evidence: { url, findings, observedStatus: observed.status, checkedHeaders: requiredHeaders },
+      ? `Security scan clean (${originOf(monitor.url)})`
+      : `Security findings (${findings.length}): ${findings
+          .map((f) => f.type + (f.header ? ':' + f.header : '') + (f.path ? ':' + f.path : ''))
+          .join(', ')}`,
+    // Header values are intentionally not stored; only presence/findings leave the gateway.
+    evidence: {
+      url: originOf(monitor.url),
+      findings,
+      observedStatus,
+      checkedHeaders: requiredHeaders,
+      headersPresent: requiredHeaders.filter((h) => Boolean(headers[h])),
+    },
   };
 }

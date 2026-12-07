@@ -23,14 +23,47 @@ export const SourceSchema = z.object({
   mappingVersion: z.string().default('v1'),
 });
 
+// Admin-supplied input for creating a source. The signing secret is generated
+// server-side and revealed once; it is never accepted from the browser.
+export const SourceConfigSchema = z.object({
+  sourceId: z.string().trim().min(2).max(64),
+  name: z.string().trim().max(120).optional().default(''),
+  environment: z.string().trim().max(50).optional().default('production'),
+  provider: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .pipe(z.enum(['generic', 'alertmanager', 'grafana']))
+    .optional()
+    .default('generic'),
+  signatureHeader: z.string().trim().max(100).optional(),
+  timestampHeader: z.string().trim().max(100).optional(),
+});
+
+// Admin-supplied service/asset mapping. Empty strings are treated as "unset".
+export const AssetMappingSchema = z.object({
+  externalId: z.string().trim().min(1).max(200),
+  environment: z.string().trim().max(50).optional().default('production'),
+  sourceId: z.string().trim().max(100).optional(),
+  projectKey: z.string().trim().max(10).optional(),
+  issueTypeId: z.string().trim().max(40).optional(),
+  ownerAccountId: z.string().trim().max(200).optional(),
+  teamRef: z.string().trim().max(200).optional(),
+  runbookPageId: z.string().trim().max(40).optional(),
+  criticality: z.string().trim().max(20).optional(),
+});
+
 export const AssetSchema = z.object({
   externalId: z.string().min(1).max(200),
   environment: z.string().default('production'),
   ownerAccountId: z.string().nullable().optional(),
   teamRef: z.string().optional(),
   projectKey: z.string().optional(),
+  issueTypeId: z.string().optional(),
+  sourceId: z.string().nullable().optional(),
   runbookPageId: z.string().optional(),
   criticality: z.string().optional(),
+  demo: z.boolean().optional(),
   verifiedAt: z.string().optional(),
 });
 
@@ -54,4 +87,5 @@ export const IncidentSchema = z.object({
   ownerAccountId: z.string().nullable().optional(),
   firstSeen: z.string().optional(),
   lastSeen: z.string().optional(),
+  demo: z.boolean().optional(),
 });

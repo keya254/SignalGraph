@@ -44,6 +44,27 @@ export async function listSources() {
   return Promise.all(ids.map(getSource));
 }
 
+// Delivery health lives under a separate key so intake writes cannot race with
+// (and clobber) a rotate/revoke of the source signing secret.
+export async function getSourceHealth(sourceId) {
+  return get(key.sourceHealth(sourceId), null);
+}
+
+export async function recordSourceDelivery(sourceId, patch) {
+  const current =
+    (await getSourceHealth(sourceId)) || { sourceId, delivery: { accepted: 0, rejected: 0 } };
+  const delivery = { ...(current.delivery || {}), ...((patch && patch.delivery) || {}) };
+  const updated = {
+    ...current,
+    sourceId,
+    ...patch,
+    delivery,
+    lastReceivedAt: (patch && patch.lastReceivedAt) || new Date().toISOString(),
+  };
+  await put(key.sourceHealth(sourceId), updated);
+  return updated;
+}
+
 // Ensures a source exists with a signing secret. Returns the full record (incl. secret).
 // DEV/seed helper: used by diagnostics and the in-app simulator bootstrap. Rotate for prod.
 export async function ensureSource(sourceId, { rotate = false } = {}) {
@@ -62,13 +83,60 @@ export async function ensureSource(sourceId, { rotate = false } = {}) {
   return record;
 }
 
-// ---- Inbox (intake dedup) --------------------------------------------------
+// ---- Inbox (intake dedup + durable processing state) ----------------------
+const INBOX_LEASE_MS = 5 * 60 * 1000;
+
 export async function putInbox(record) {
+  await addToIndex(key.idxInbox, `${record.sourceId}:${record.eventId}`);
   return put(key.inbox(record.sourceId, record.eventId), record);
 }
 export async function getInbox(sourceId, eventId) {
   return get(key.inbox(sourceId, eventId));
 }
+export async function updateInbox(sourceId, eventId, patch) {
+  const current = await getInbox(sourceId, eventId);
+  if (!current) return null;
+  return putInbox({ ...current, ...patch });
+}
+
+// Composite id used by the inbox index.
+function inboxId(record) {
+  return `${record.sourceId}:${record.eventId}`;
+}
+
+export async function listInbox() {
+  const ids = await get(key.idxInbox, []);
+  const records = await Promise.all(
+    ids.map(async (id) => {
+      const sep = id.indexOf(':');
+      if (sep < 0) return null;
+      return getInbox(id.slice(0, sep), id.slice(sep + 1));
+    })
+  );
+  return records.filter(Boolean);
+}
+
+// Best-effort single-flight claim. KVS has no atomic compare-and-set, so this
+// narrows (not perfectly eliminates) concurrent processing. A stale lease is
+// reclaimable so a crashed invocation cannot strand an event forever.
+export async function claimInbox(sourceId, eventId, now = Date.now()) {
+  const current = await getInbox(sourceId, eventId);
+  if (!current || current.processed) return null;
+  if (current.status === 'processing' && now - (current.claimedAt || 0) < INBOX_LEASE_MS) {
+    return null;
+  }
+  const claimed = {
+    ...current,
+    status: 'processing',
+    claimedAt: now,
+    attempts: (current.attempts || 0) + 1,
+  };
+  await putInbox(claimed);
+  return claimed;
+}
+
+export { INBOX_LEASE_MS };
+
 
 // ---- Assets ----------------------------------------------------------------
 export async function putAsset(asset) {
@@ -81,6 +149,10 @@ export async function getAsset(externalId) {
 export async function listAssets() {
   const ids = await get(key.idxAssets, []);
   return Promise.all(ids.map(getAsset));
+}
+export async function deleteAsset(externalId) {
+  await removeFromIndex(key.idxAssets, externalId);
+  await kvs.delete(key.asset(externalId));
 }
 
 // Ensures an asset mapping exists (idempotent). Merges defaults into an existing
@@ -143,6 +215,28 @@ export async function putProposal(proposal) {
 }
 export async function getProposal(proposalId) {
   return get(key.proposal(proposalId));
+}
+
+// ---- Follow-up tasks -------------------------------------------------------
+export async function putTask(task) {
+  await addToIndex(key.idxTasks(task.incidentKey), task.templateKey);
+  return put(key.task(task.incidentKey, task.templateKey), task);
+}
+export async function getTask(incidentKey, templateKey) {
+  return get(key.task(incidentKey, templateKey));
+}
+export async function listTasks(incidentKey) {
+  const ids = await get(key.idxTasks(incidentKey), []);
+  const rows = await Promise.all(ids.map((id) => getTask(incidentKey, id)));
+  return rows.filter(Boolean);
+}
+
+// ---- Assignment round-robin ------------------------------------------------
+export async function nextAssignmentCounter(groupName) {
+  const k = key.assignmentCounter(groupName);
+  const current = (await get(k, 0)) || 0;
+  await put(k, current + 1);
+  return current;
 }
 
 // ---- Audit / outbox --------------------------------------------------------

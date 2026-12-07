@@ -37,59 +37,146 @@ remediation.
 1. Open **Apps → SignalGraph** (Operations dashboard).
 2. Click **Send outage event** → an incident appears.
 3. Click **Send 5 duplicate observations** → the same incident's count rises (one incident, N counted).
-4. Open the incident in Jira → **SignalGraph Explorer**: context graph (service → owner →
-   incident → runbook → release) with provenance; runbook evidence from Confluence.
+4. Open the incident in Jira → **SignalGraph Explorer**: context graph (affected service → incident →
+   configured owner/runbook, with inferred impact edges clearly labelled) and a per-edge
+   provenance/basis list view; runbook evidence from Confluence.
 5. **Propose remediation** → **Approve** → a linked remediation issue is created.
 6. **Send recovery** → incident becomes `recovered` (a later stale "open" does not reopen it).
 
-### Planned flagship demo: water utility
+### Flagship demo: AquaFlow synthetic water utility
 
-The next product demo is a fictional water utility using automated tenant water meters. Its monitored flow is **meter → communications gateway → ingestion API → readings store → consumption calculation → billing → invoice delivery → payment/tenant ledger**. A synthetic meter-cohort outage should show stale readings, where the data flow first failed, which billing run and number of accounts may be affected, and the teams who own each step. Simulate payment-processor trouble separately so the graph does not imply that missing meter data proves a payment failure or tenant non-payment. This scenario and the full-page graph are planned work, not features in the current build.
+The in-app **AquaFlow water utility demo (synthetic)** buttons seed `demo:true` AquaFlow layer
+mappings and send signed events through the real intake pipeline:
+
+**smart-meter cohort → field hardware → IoT gateway → ingestion API → readings store → consumption
+calculation → billing run → invoice delivery → tenant ledger / customer care → mobile app / web portal**,
+plus a separate payment-processor path.
+
+Scenarios: lost meter cohort, field hardware fault, IoT gateway outage, stale readings, ingestion
+errors, billing rejections, invoice delay, mobile app issue, web portal issue, payment failures and
+recovery variants. The explorer shows the failing layer’s health, the inferred downstream chain with
+per-layer teams and per-layer AquaFlow runbook pages, affected
+meters/buildings/accounts, billing exposure, stale/rejected/delayed/declined counts, and a **Demo data**
+banner. Payment evidence explicitly states that it is a separate path and does not prove the meter
+outage caused declines or tenant non-payment. Incidents/tasks are auto-assigned to AquaFlow departments
+(`aqf-iot`, `aqf-hardware`, `aqf-data`, `aqf-billing`, `aqf-payments`, `aqf-mobile`, `aqf-web`,
+`aqf-customer-care`) with watchers and skills.
+
+Verified live on `one-atlas-fwzl.atlassian.net`: `AQF-3` (lost meter cohort, health `down`, full chain +
+runbook page `3473409`) with follow-up tasks `AQF-4`–`AQF-8`, approved tenant task `AQF-36`; hardware
+`AQF-11`, IoT `AQF-17`, mobile `AQF-23`, web `AQF-27`, and separate payment `AQF-31`. Run it from
+**Apps → SignalGraph → Operations → AquaFlow water utility demo**.
+
+Set the Forge variable `SG_DEMO_RUNBOOK_PAGE_ID` to a Confluence page that exists on the target site
+(default `3473409`). If the page is missing, runbook evidence is skipped rather than failing the incident.
 
 ---
 
 ## Architecture
 
-SignalGraph has two deliberately separated parts. The Jira app is the control plane and source of truth. The optional Docker gateway is a customer-operated collector for teams that want SignalGraph to run its own scheduled checks. The product direction is to connect existing monitoring and security tools without requiring this gateway, but provider-specific adapters are **not currently shipped**. Today the Forge intake accepts normalized SignalGraph events under its internal `X-SG-*` signing contract; do not send unmodified vendor webhooks to it.
+SignalGraph has two deliberately separated parts. The Jira app is the control plane and source of truth. The optional Docker gateway is a customer-operated collector for teams that want SignalGraph to run its own scheduled checks. The product direction is to connect existing monitoring and security tools without requiring this gateway. **Prometheus Alertmanager and Grafana adapters are implemented** (`src/lib/providerEvents.mjs`, `src/lib/providerAuth.mjs`, provider web triggers); other vendor adapters are not yet shipped. The Forge intake also still accepts normalized SignalGraph events under its internal `X-SG-*` signing contract.
 
 | Layer | Implementation |
 |---|---|
-| UI | Jira global page (UI Kit) dashboard; current Custom UI (React Flow) issue-panel graph; planned dedicated full-page incident workspace |
+| UI | Jira global page (UI Kit) dashboard; Custom UI (React Flow) issue-panel summary and dedicated full-page incident workspace via `jira:projectPage` |
 | Runtime | Forge functions (Node 24), resolvers, web triggers |
-| Queue/processing | Forge web trigger persists an inbox record, then does best-effort synchronous processing; durable asynchronous retries remain a production-hardening item |
+| Queue/processing | Forge web trigger persists an inbox record and returns `202` after that durable write, then processes inline; a 5-minute scheduled trigger retries failed/interrupted events, dead-letters after 5 attempts, and the admin tab shows processing health + stuck events. Leases narrow (but KVS cannot atomically eliminate) concurrent races. |
 | Storage | Forge KVS (`@forge/kvs`) with index keys (`src/lib/repo.js`) |
 | Integrations | Jira REST v3, Confluence REST v2 (`@forge/api`) |
 | AI | Native `rovo:agent` + `action` (no model API key) |
-| Optional monitoring | `external/gateway`: Docker Compose service with HTTP health, npm dependency-version, and basic web-hygiene checks; signs outbound events and holds no Jira/Rovo credentials |
+| Optional monitoring | `external/gateway`: Docker Compose service with HTTP health, npm dependency-version, and basic web-hygiene checks; durable spool/backoff/dead-letter, SSRF guards, signed outbound events, and no Jira/Rovo credentials |
 
-The gateway is not required to install or use the Jira app. Once provider adapters are implemented, prefer connecting existing uptime, CI, dependency, and security tools as event sources. Run the gateway only when its built-in check set is useful; this avoids adding another service and deployment to every customer stack.
+The gateway is not required to install or use the Jira app. Prefer connecting existing uptime, CI, dependency, and security tools as event sources: Alertmanager and Grafana can post directly to the provider web triggers today. Run the gateway only when its built-in check set is useful; this avoids adding another service and deployment to every customer stack.
 
-### Planned incident presentation: graph + detail drawer
+### Incident presentation: issue panel + full-page workspace
 
-The current graph sits inside Jira's constrained issue panel and uses fixed node positions. The planned experience keeps that panel as a concise incident summary and **Open full incident** link, with investigation in a dedicated Jira app page. The full view should fit an automatically arranged service/data-flow graph to the viewport and let responders click a node to inspect its last checks/events, source and timestamp, owner/runbook, and safe response details.
+The issue panel stays a compact summary with an **Open full incident** action. The full-page
+workspace is a Custom UI `jira:projectPage` (`signalgraph-incident-page`) opened at
+`…/incident/<ISSUE-KEY>` via the Forge router; it fits the graph to the viewport, offers a
+fit-to-view control, node search, and a keyboard-accessible list/table alternative. Clicking a node
+opens a drawer with its provenance, basis, freshness, typed observation summary and recent bounded
+evidence.
 
-Each node should display a text-and-icon status plus freshness: healthy, degraded, down, stale, impacted (inferred), or unknown. This node health is separate from the incident’s `open`/`recovered` lifecycle. Show an HTTP status such as `503` only when an actual HTTP check returned it; devices can show heartbeat/readings age, billing can show run/rejection counts, and payments can show authorized payment/settlement outcomes. Graph edges must distinguish observed signals, configured dependencies, and inferred downstream impact, with provenance and last verification. Redact credentials, raw logs, tenant personal data, and payment details. Provide zoom-to-fit, affected-path focus, and an accessible list/table view.
+Node health is derived from typed observations and shown separately from the incident lifecycle:
+`healthy`, `degraded`, `down`, `stale`, `impacted` (inferred), or `unknown`. An HTTP status is shown
+only when an HTTP check actually returned it; monitor errors are `down`; version drift/security
+findings are `degraded`; telemetry older than 24h becomes `stale`. Missing telemetry is `unknown`, not
+`down`, and an incident recovering does not prove the service is healthy. The incident node shows its
+`open`/`recovered` lifecycle instead of a health value. Edges distinguish observed signals, configured
+mappings, and inferred impact with provenance and last verification. Evidence and node details are
+bounded and redacted; the resolver checks that the signed-in user can view the Jira issue before
+returning data.
 
-### Integrations-first onboarding (planned)
+Live verification: app v5.3.0 deployed to the development environment; the explorer payload was
+checked for node health/lifecycle/freshness/observations and provider web-trigger endpoints respond
+correctly. A browser pass of the new project-page navigation remains.
 
-The Jira admin page should list supported integrations and offer a guided setup for each source. Initial templates should prioritize **Prometheus Alertmanager** and **Grafana** webhook alerts, then **Uptime Kuma** notifications and **GitHub** CI/security events. Prometheus and Grafana support configurable webhook payloads; GitHub signs webhook payloads with HMAC-SHA256. Uptime Kuma is an MIT-licensed self-hosted uptime monitor with many notification integrations. The exact one-click setup and current free-tier limits vary by product and should be confirmed in that product's documentation before advertising them.
+### Integrations-first onboarding
 
-All integrations should normalize into SignalGraph's common event contract before correlation. Vendor signatures and payloads are not interchangeable with SignalGraph's current `X-SG-*` contract, so each direct provider connector needs its own verifier and mapper. A customer may build or operate a separate adapter/bridge, but the current gateway is not a generic vendor-webhook receiver. The planned admin experience should show which path applies, collect/rotate credentials securely, map service and owner, send a test, and show last delivery. The gateway remains an optional downloadable, customer-self-hosted option for its current probe checks; no extra application SDK should be required for standard alerts once connectors exist.
+The global page now has a **Sources & mappings** tab for Jira administrators. It creates, rotates and
+revokes sources (revealing each signing secret once), shows the intake URL and wire contract, sends
+a signed test event through the real intake pipeline, and maps a service/asset to its environment,
+Jira project/issue type, owner, team and Confluence runbook. Unmapped assets still go to triage.
+
+First-wave direct connectors are implemented for **Prometheus Alertmanager** and **Grafana**. Each
+has its own web trigger and verifier instead of reusing the `X-SG-*` contract: Alertmanager
+authenticates with HTTP Bearer/basic credentials, while Grafana uses HMAC-SHA256 over the raw body
+(optionally including a configured timestamp header). Grouped payloads become one canonical event per
+alert, `firing` maps to `open`, `resolved` maps to `recovered`, and repeated deliveries are idempotent.
+The admin tab shows the provider-specific URL, setup guidance, and a provider-aware signed test event.
+These adapters are covered by fixture-based unit tests (`npm test`) but have **not** yet been validated
+against a live Forge deployment or a real customer Alertmanager/Grafana instance.
+
+Additional providers remain planned: **Uptime Kuma**, **GitHub** CI/security events and **Sentry**.
+Validate each vendor's exact notification path and entitlements before advertising direct support.
+
+All integrations normalize into SignalGraph's common event contract before correlation. Vendor
+signatures and payloads are not interchangeable with SignalGraph's `X-SG-*` contract, so every direct
+provider connector has its own verifier and mapper. The admin flow shows which path applies,
+collects/rotates credentials securely, maps service and owner, sends a test, and shows last delivery.
+The gateway remains an optional downloadable, customer-self-hosted option for its current probe checks;
+no extra application SDK is required for standard alerts from supported providers.
 
 Official references: [Alertmanager webhook receiver](https://prometheus.io/docs/alerting/latest/configuration/), [Grafana webhook notifications](https://grafana.com/docs/grafana/latest/alerting/configure-notifications/manage-contact-points/integrations/webhook-notifier/), [Uptime Kuma](https://github.com/louislam/uptime-kuma), [GitHub webhook events](https://docs.github.com/en/webhooks/webhook-events-and-payloads), [GitHub signature validation](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries), [Dependabot alerts](https://docs.github.com/en/code-security/concepts/supply-chain-security/dependabot-alerts), and [Sentry webhooks](https://docs.sentry.io/integrations/integration-platform/webhooks/).
 
 ### Marketplace release target (not ready to upload yet)
 
-Marketplace publication is a required product goal, not an optional stretch. Before the owner uploads/submits the listing, complete the release gate in `BUILD-PLAN.md` §18 and §19: customer-facing setup, working first-wave connectors, the full-page incident workspace, privacy/security and data-flow disclosures, support/listing assets, and clean-tenant install/upgrade/uninstall validation. The Jira app must work without a required Docker gateway or separate SignalGraph-hosted service. Preparing the package does not publish it; the owner decides when to submit.
+Marketplace publication is a required product goal, not an optional stretch. A **release pack** is
+drafted in [`SUBMISSION.md`](SUBMISSION.md#marketplace-release-pack-not-ready-to-upload): listing copy,
+scope justifications, data-flow/trust boundary, retention/deletion notes, screenshot list, clean-tenant
+checklist and a go/no-go table. Still required before upload: browser validation of the full-page
+workspace, real-vendor delivery, clean-tenant install/upgrade/uninstall evidence, legal/support/
+screenshot assets and the owner's go/no-go. The Jira app must work without a required Docker gateway
+or separate SignalGraph-hosted service. Preparing the package does not publish it; the owner decides
+when to submit.
 
 Key modules:
-- `src/lib/intake.js` — HMAC verify, skew, dedup, 202-after-durable
+- `src/lib/intake.js` — HMAC verify, skew, dedup, 202-after-durable, delivery health
 - `src/lib/signing.js` — canonical prefix + constant-time compare
 - `src/lib/processing.js` — fingerprint + occurrence counting + recovery guard
 - `src/lib/routing.js` — Jira incident create/update, triage, runbook evidence
 - `src/lib/approvals.js` — immutable proposal + atomic execute + issueLink
+- `src/lib/inboxProcessing.js` — staged, resumable processing of an accepted inbox event
+- `src/lib/reconcile.js` — inbox reconciliation + operator processing-health view
+- `src/reconcile-trigger.js` — scheduled trigger that retries/dead-letters stuck events
+- `src/lib/sources.js` — admin source/secret + service-mapping onboarding, signed test event
+- `src/lib/authz.js` — Jira administrator check for onboarding mutations
+- `src/lib/providerEvents.mjs` — pure Alertmanager/Grafana → canonical event normalizer
+- `src/lib/providerAuth.mjs` — pure per-provider signature/auth verification
+- `src/alertmanager-trigger.js`, `src/grafana-trigger.js` — provider web triggers
+- `test/provider.test.mjs` — fixture tests for normalization + provider auth (`npm test`)
+- `src/lib/routingRules.mjs` — pure rule matching, task templates, water demo rules
+- `src/lib/routingConfig.js` — KVS routing-rule config + admin validation/seeding
+- `src/lib/assignments.js` — Jira group member lookup, round-robin/availability assignee, watchers, skills/rationale
+- `src/lib/availability.mjs` — pure availability-provider response filtering + rationale
+- `src/lib/taskPlan.mjs` — pure task-plan dedupe/partial-failure/concurrency harness
+- `src/lib/taskDistribution.js` — idempotent follow-up task creation + approval-gated proposals
+- `src/lib/jiraIssues.js` — shared Jira issue create/link/find-by-label helpers
+- `src/lib/nodeHealth.mjs` — pure typed-observation → node health/freshness derivation
+- `src/lib/demoScope.mjs` — pure demo-scope aggregation from `demo:true` observations
+- `src/lib/waterDemo.js` — synthetic AquaFlow layer mappings + idempotent seed
 - `src/lib/explorer.js` — Incident Explorer view model (graph nodes/edges + evidence)
-- `src/lib/simulator.js` — in-app signed-event simulator
+- `src/lib/simulator.js` — in-app signed-event simulator (payments + water scenarios)
 - `src/agents/context.js` — Rovo action `get-incident-context`
 
 ---
@@ -138,6 +225,98 @@ forge install --upgrade --site <your-site>.atlassian.net --product Confluence -e
 > `app/build/` is intentionally not committed. Always run `npm run build:explorer` before
 > `forge deploy`. The app id / site / cloudId are recorded in `BUILD-PLAN.md` §0.7.
 
+### Admin onboarding (customer path)
+
+Open **Apps → SignalGraph → Sources & mappings** as a Jira administrator. Create a source, copy its
+signing secret while it is shown (once), point the external sender at the displayed intake URL using
+the wire contract, then map each service to its environment, Jira project/issue type, owner, team and
+runbook. Use **Send signed test event** to validate end-to-end; the source row shows last-received
+health and accepted count. Rotate leaks immediately; revoke disables the source.
+
+### First-wave connectors (Prometheus Alertmanager, Grafana)
+
+Create a source with provider `alertmanager` or `grafana`, then copy its secret once.
+
+- **Alertmanager**: set the webhook receiver URL to the displayed Alertmanager URL plus
+  `?source=<sourceId>` (for example via `webhook_configs[].url`). Add HTTP auth with
+  `http_config.authorization.credentials` (Bearer) or `basic_auth` (password = source secret).
+  Alertmanager does not sign payloads itself, so HTTP auth is required.
+- **Grafana**: set the webhook contact-point URL to the displayed Grafana URL plus `?source=<sourceId>`.
+  Enable **HMAC signature** with the source secret (default header `X-Grafana-Alerting-Signature`).
+  If you configure a timestamp header in Grafana, set the same header name on the source. Do not put
+  the secret in the URL.
+
+**Send signed test event** uses the provider verifier and normalizer for provider sources, so it
+exercises the real connector path. `npm test` runs fixture-based tests for grouped firing/resolved
+payloads, stable event IDs, replay/stale handling, and both authentication schemes. Live Forge and
+real-vendor validation is still required before calling these connectors production-ready.
+
+For an existing development installation, create the provider web-trigger URLs once per site (a
+fresh install normally creates them):
+
+```bash
+forge webtrigger create -f intake-alertmanager -e development -s <site>.atlassian.net -p Jira
+forge webtrigger create -f intake-grafana -e development -s <site>.atlassian.net -p Jira
+```
+
+### Routing rules and follow-up tasks
+
+Open **Apps → SignalGraph → Routing rules** as a Jira administrator. Rules are JSON, stored in KVS,
+and evaluated first enabled match by priority (then id):
+
+```json
+{
+  "version": 1,
+  "rules": [
+    {
+      "id": "critical-payments",
+      "enabled": true,
+      "priority": 10,
+      "match": { "service": "payments-*", "environment": "production", "severityIn": ["critical"] },
+      "route": {
+        "projectKey": "MOBL",
+        "teamRef": "Payments Operations",
+        "assigneeGroup": "sg-payments-ops",
+        "watcherGroups": ["sg-customer-support"],
+        "skills": ["payments", "settlement"],
+        "slaMinutes": 60
+      },
+      "tasks": [
+        { "key": "mitigate", "summary": "Mitigate payments outage", "assigneeGroup": "sg-payments-ops", "skills": ["payments"] },
+        { "key": "customer-comms", "summary": "Prepare customer communication", "assigneeGroup": "sg-customer-support", "requiresApproval": true }
+      ]
+    }
+  ]
+}
+```
+
+`service`/`source` support `*` globs. Omitted route fields fall back to the asset mapping; owners are
+never guessed. `slaMinutes` is recorded on the incident with a computed SLA due time.
+
+Assignment: set an explicit `ownerAccountId`/`ownerEmail`, or `assigneeGroup` to pick the next **human
+member of that Jira group round-robin**. `watcherGroups`/`watcherEmails` add affected teammates as
+watchers, and `skills` is recorded for Rovo/responders. Optional `SG_AVAILABILITY_URL` /
+`SG_AVAILABILITY_TOKEN` can filter group members through an on-call/availability provider; when unset
+or unavailable the deterministic group round-robin is used. Even with the hook, do not claim on-call
+coverage unless the provider is verified. Rovo sees the assignee, team, skills, watchers and rationale
+in its context action. The
+demo seeds `aqf-iot`, `aqf-hardware`, `aqf-data`, `aqf-billing`, `aqf-payments`, `aqf-mobile`, `aqf-web` and
+`aqf-customer-care` and assigns incidents/tasks accordingly.
+
+Task templates are capped at 10 per incident. Auto tasks are created once per incident/template using
+a deterministic Jira label, so retries and duplicate observations reuse the existing issue instead of
+creating another. A template with `requiresApproval: true` (for tenant-facing or financial work)
+creates an immutable proposal instead; the workspace shows **Follow-up tasks** with status, role and
+rationale, and an **Approve & create** action for pending tasks. **Load water demo rules** seeds the
+water scenario rules without overwriting same-id operator edits.
+
+Live verification: AquaFlow meter incident `AQF-3` created follow-up tasks `AQF-4`–`AQF-8`;
+re-simulating reused the same keys; approving the tenant-communication proposal created `AQF-36`.
+The separate payment path created `AQF-31` with auto task `AQF-32` and an approval-gated customer task.
+Assignment verification: `AQF-3` was assigned to Kevin Campbell (`aqf-iot`), with tasks assigned to
+Max Taylor (`aqf-iot`), Ada Isadora (`aqf-billing`), Ryan Lee (`aqf-iot`) and keya brian
+(`aqf-customer-care`), plus group watchers and skills.
+
 ### Diagnostics / simulator (dev helpers)
 
 - App global page → **Run integration diagnostics** (Jira create, Confluence read, KVS round-trip)
@@ -161,9 +340,9 @@ The gateway's `security_scan` is a basic configuration-hygiene check, **not** a 
 
 ## External gateway quick start
 
-See [`external/gateway/README.md`](external/gateway/README.md). A customer needs a registered SignalGraph source ID, active key ID and base64 HMAC secret in the Forge app, plus the intake URL. The gateway currently has no self-service source-registration UI, so an administrator/operator must provision that source. Start with a non-production endpoint and conservative polling intervals. The gateway initiates outbound connections only and exposes no inbound port.
+See [`external/gateway/README.md`](external/gateway/README.md). A customer needs a registered SignalGraph source ID, active key ID and base64 HMAC secret in the Forge app (create it in **Sources & mappings**), plus the intake URL. The gateway persists events to a bounded spool before delivery, retries with backoff, dead-letters repeated failures, emits only state transitions plus a rate-limited heartbeat, and routes every target through an SSRF guard. Start with a non-production endpoint and conservative polling intervals. The gateway initiates outbound connections only and exposes no inbound port.
 
-Current gateway checks are source-level only (JavaScript syntax and signer self-test). Docker is not installed in the development sandbox, so Compose configuration has not been runtime-validated here.
+`npm run check`, `npm test` (config/SSRF/spool/state/backoff/delivery) and `npm run test:sign` pass locally. Docker Compose config, image build/start, and a local signed end-to-end delivery (including a restart retry with the same event ID) were validated on 2026-12-07. Delivery to a real deployed Forge intake still needs to be verified.
 
 ### Acceptance tests (verified against the live app)
 
@@ -197,5 +376,17 @@ Current gateway checks are source-level only (JavaScript syntax and signer self-
 - Forge KVS is the store; Forge SQL is not assumed.
 - Teamwork Graph requires org-admin scope grants and a persisted query registered in Query
   Builder; when unavailable the explorer shows a clearly-labelled local mapping.
-- Demo incident keys (e.g. `MOBL-62`) are seeded; graders can use the in-app simulator.
-- Provider setup, the full-page graph, water-utility showcase, and configurable incident task distribution remain planned. Marketplace upload is blocked on its release gate.
+- The demo site is `https://one-atlas-fwzl.atlassian.net` (AquaFlow project `AQF`); incidents such as `AQF-3` are seeded by the in-app simulator.
+- Source/secret and service-mapping onboarding is implemented for Jira administrators on the global
+  page. Prometheus Alertmanager and Grafana adapters are implemented, unit-tested and deployed; the
+  provider endpoints were verified live with a real Alertmanager webhook (`AQF-65`) and a
+  Grafana-signed payload (`AQF-72`); gateway→live Forge delivery was also verified (`AQF-43`). The
+  AquaFlow demo, per-layer runbooks, routing rules, idempotent/approval-gated tasks and task
+  partial-failure/concurrency harness are implemented and live/unit verified. Authenticated browser
+  navigation and screenshots still need validation.
+  Additional connectors remain planned. Task creation relies on deterministic-label dedupe rather
+  than an atomic claim, so an automated partial-failure/concurrency harness is still needed.
+  Assignment uses Jira group membership (requires `manage:jira-configuration`) with round-robin
+  selection and watchers; an optional availability-provider hook can filter members, but no on-call
+  provider has been live-validated. The task planner has partial-failure/concurrency unit coverage. Marketplace upload is blocked on
+  its release gate.

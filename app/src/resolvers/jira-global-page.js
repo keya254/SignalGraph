@@ -2,12 +2,92 @@ import Resolver from '@forge/resolver';
 import { runAllProbes } from '../lib/probes';
 import { getDashboard } from '../lib/repo';
 import { simulate } from '../lib/simulator';
+import { ensureWaterDemo } from '../lib/waterDemo';
+import { ensureWaterRoutingRules, getRoutingConfig, saveRoutingConfigText } from '../lib/routingConfig';
+import { getProcessingHealth } from '../lib/reconcile';
+import { currentUserCanAdminister, requireAdmin } from '../lib/authz';
+import {
+  createSource,
+  deleteMapping,
+  getIntakeInfo,
+  listMappings,
+  listSourcesSafe,
+  revokeSource,
+  rotateSource,
+  saveMapping,
+  sendSignedTestEvent,
+} from '../lib/sources';
 
 const resolver = new Resolver();
+
+function payload(req) {
+  return (req && req.payload) || {};
+}
+
+function actor(req) {
+  return (req && req.context && req.context.accountId) || null;
+}
 
 resolver.define('getText', () => 'SignalGraph');
 resolver.define('runDiagnostics', async () => runAllProbes());
 resolver.define('getDashboard', async () => getDashboard());
-resolver.define('simulateEvent', async (req) => simulate((req && req.payload && req.payload.scenario) || 'outage'));
+resolver.define('simulateEvent', async (req) => simulate(payload(req).scenario || 'outage'));
+resolver.define('seedWaterDemo', async (req) => ensureWaterDemo(actor(req)));
+
+// ---- Routing rules (admin-only) -------------------------------------------
+resolver.define('getRoutingRules', async () => {
+  await requireAdmin();
+  return getRoutingConfig();
+});
+resolver.define('saveRoutingRules', async (req) => {
+  await requireAdmin();
+  return saveRoutingConfigText(payload(req).text, actor(req));
+});
+resolver.define('loadWaterDemoRules', async (req) => {
+  await requireAdmin();
+  return ensureWaterRoutingRules(actor(req));
+});
+
+// ---- Admin onboarding (admin-only) ----------------------------------------
+resolver.define('getAdminData', async () => {
+  if (!(await currentUserCanAdminister())) return { isAdmin: false };
+  const [sources, mappings, intake, processing] = await Promise.all([
+    listSourcesSafe(),
+    listMappings(),
+    getIntakeInfo(),
+    getProcessingHealth(),
+  ]);
+  return { isAdmin: true, sources, mappings, intake, processing };
+});
+
+resolver.define('createSource', async (req) => {
+  await requireAdmin();
+  return createSource(payload(req), actor(req));
+});
+
+resolver.define('rotateSource', async (req) => {
+  await requireAdmin();
+  return rotateSource(payload(req).sourceId, actor(req));
+});
+
+resolver.define('revokeSource', async (req) => {
+  await requireAdmin();
+  return revokeSource(payload(req).sourceId, actor(req));
+});
+
+resolver.define('saveMapping', async (req) => {
+  await requireAdmin();
+  return saveMapping(payload(req), actor(req));
+});
+
+resolver.define('deleteMapping', async (req) => {
+  await requireAdmin();
+  return deleteMapping(payload(req).externalId, actor(req));
+});
+
+resolver.define('sendTestEvent', async (req) => {
+  await requireAdmin();
+  return sendSignedTestEvent(payload(req), actor(req));
+});
 
 export const handler = resolver.getDefinitions();

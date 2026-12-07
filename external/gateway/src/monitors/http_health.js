@@ -1,12 +1,10 @@
+import { fetchLimited } from '../http.js';
+
 export async function checkHttpHealth(monitor) {
-  const url = monitor.url;
-  const timeoutMs = Number(monitor.timeoutMs || 5000);
-  const expectedStatus = Number(monitor.expectedStatus || 200);
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const expectedStatus = Number(monitor.expectedStatus ?? 200);
   const started = Date.now();
   try {
-    const res = await fetch(url, { method: 'GET', signal: controller.signal, redirect: 'follow' });
+    const res = await fetchLimited(monitor.url, monitor, { method: 'GET', readBody: false });
     const latencyMs = Date.now() - started;
     const ok = res.status === expectedStatus;
     return {
@@ -16,7 +14,13 @@ export async function checkHttpHealth(monitor) {
       summary: ok
         ? `Health OK (${res.status}, ${latencyMs}ms)`
         : `Health check failed: status ${res.status} (expected ${expectedStatus}), ${latencyMs}ms`,
-      evidence: { url, observedStatus: res.status, expectedStatus, latencyMs },
+      evidence: {
+        url: res.url,
+        observedStatus: res.status,
+        expectedStatus,
+        latencyMs,
+        redirects: res.redirects,
+      },
     };
   } catch (e) {
     const latencyMs = Date.now() - started;
@@ -24,10 +28,8 @@ export async function checkHttpHealth(monitor) {
       ok: false,
       status: 'open',
       severity: 'critical',
-      summary: `Health check error: ${String(e && e.name === 'AbortError' ? 'timeout' : e.message || e)}`,
-      evidence: { url, error: String(e), latencyMs },
+      summary: `Health check error: ${String((e && e.message) || e)}`,
+      evidence: { url: monitor.url, error: String((e && e.message) || e).slice(0, 300), latencyMs },
     };
-  } finally {
-    clearTimeout(timer);
   }
 }

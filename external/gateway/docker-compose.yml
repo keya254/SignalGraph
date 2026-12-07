@@ -7,6 +7,8 @@ services:
       - .env
     environment:
       - SG_CONFIG_PATH=/app/config/monitors.json
+      - SG_DATA_DIR=/app/data
     volumes:
       - ./config/monitors.json:/app/config/monitors.json:ro
+      - ./data:/app/data
     # No ports exposed: gateway pushes signed events outbound to Forge intake.

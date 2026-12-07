@@ -1,6 +1,7 @@
 {
   "scripts": {
-    "build:explorer": "vite build"
+    "build:explorer": "vite build",
+    "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
     "@forge/bridge": "^7.0.0",

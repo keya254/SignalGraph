@@ -1,0 +1,58 @@
+{
+  "version": "4",
+  "groupKey": "{}:{alertname=\"HighErrorRate\"}",
+  "truncatedAlerts": 0,
+  "status": "firing",
+  "receiver": "signalgraph",
+  "groupLabels": { "alertname": "HighErrorRate" },
+  "commonLabels": {
+    "alertname": "HighErrorRate",
+    "severity": "critical",
+    "environment": "production",
+    "team": "payments"
+  },
+  "commonAnnotations": {
+    "summary": "Payment API 5xx rate above threshold",
+    "runbook_url": "https://runbooks.example.com/payments/5xx"
+  },
+  "externalURL": "https://alertmanager.example.com",
+  "alerts": [
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "HighErrorRate",
+        "service": "payments-api-prod",
+        "severity": "critical",
+        "environment": "production",
+        "instance": "payments-api-1",
+        "job": "payments"
+      },
+      "annotations": {
+        "summary": "Payment API 5xx rate above threshold",
+        "description": "5xx rate is 12% over 5m",
+        "runbook_url": "https://runbooks.example.com/payments/5xx"
+      },
+      "startsAt": "2026-12-07T10:00:00Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "https://prometheus.example.com/graph?g0.expr=up",
+      "fingerprint": "aa11bb22cc33dd44"
+    },
+    {
+      "status": "resolved",
+      "labels": {
+        "alertname": "HighErrorRate",
+        "service": "checkout-api-prod",
+        "severity": "warning",
+        "environment": "production",
+        "job": "checkout"
+      },
+      "annotations": {
+        "summary": "Checkout errors recovered"
+      },
+      "startsAt": "2026-12-07T09:00:00Z",
+      "endsAt": "2026-12-07T09:30:00Z",
+      "generatorURL": "https://prometheus.example.com/graph?g0.expr=checkout",
+      "fingerprint": "ee55ff66aa77bb88"
+    }
+  ]
+}

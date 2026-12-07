@@ -1,3 +1,5 @@
+import { fetchLimited } from '../http.js';
+
 function parseSemver(v) {
   const m = String(v).trim().replace(/^[^0-9]*/, '').match(/^(\d+)\.(\d+)\.(\d+)/);
   if (!m) return null;
@@ -10,21 +12,36 @@ function cmp(a, b) {
   return a.patch - b.patch;
 }
 
-async function fetchLatest(pkg) {
-  const res = await fetch(`https://registry.npmjs.org/${encodeURIComponent(pkg)}/latest`, {
-    headers: { accept: 'application/json' },
-  });
-  if (!res.ok) throw new Error(`npm_registry_${res.status}:${pkg}`);
-  const json = await res.json();
-  return String(json.version || '');
+async function fetchJson(url, guard, maxRedirects = 2) {
+  const res = await fetchLimited(url, guard, { readBody: true, followRedirects: true, maxRedirects });
+  if (res.status < 200 || res.status >= 300) throw new Error(`http_${res.status}`);
+  try {
+    return JSON.parse(res.body);
+  } catch {
+    throw new Error('invalid_json');
+  }
+}
+
+async function fetchLatest(pkg, monitor) {
+  // Only allow the npm registry host, regardless of operator allowlists.
+  const guard = {
+    allowPrivateNetwork: false,
+    allowHosts: ['registry.npmjs.org'],
+    timeoutMs: monitor.timeoutMs,
+    maxResponseBytes: monitor.maxResponseBytes,
+    followRedirects: true,
+    maxRedirects: 2,
+  };
+  const json = await fetchJson(`https://registry.npmjs.org/${encodeURIComponent(pkg)}/latest`, guard);
+  return String((json && json.version) || '');
 }
 
 async function loadManifest(monitor) {
   if (monitor.manifest && typeof monitor.manifest === 'object') return monitor.manifest;
   if (monitor.manifestUrl) {
-    const res = await fetch(monitor.manifestUrl);
-    if (!res.ok) throw new Error(`manifest_fetch_${res.status}`);
-    return res.json();
+    const json = await fetchJson(monitor.manifestUrl, monitor);
+    if (!json || typeof json !== 'object') throw new Error('invalid_manifest');
+    return json;
   }
   return null;
 }
@@ -44,11 +61,11 @@ export async function checkDependencyVersions(monitor) {
   const findings = [];
   for (const [pkg, declared] of Object.entries(wanted)) {
     try {
-      const latest = await fetchLatest(pkg);
+      const latest = await fetchLatest(pkg, monitor);
       const latestV = parseSemver(latest);
       const declaredV = parseSemver(declared);
       if (!latestV) continue;
-      // "latest" means track latest only (no drift finding, but record evidence). 
+      // "latest" means track latest only (no drift finding, but record evidence).
       if (String(declared).trim() === 'latest') {
         findings.push({ pkg, declared, latest, drift: 'tracked' });
         continue;
@@ -59,10 +76,15 @@ export async function checkDependencyVersions(monitor) {
       }
       if (cmp(declaredV, latestV) < 0) {
         const major = latestV.major > declaredV.major;
-        findings.push({ pkg, declared: declaredV.raw, latest: latestV.raw, drift: major ? 'major' : 'minor_or_patch' });
+        findings.push({
+          pkg,
+          declared: declaredV.raw,
+          latest: latestV.raw,
+          drift: major ? 'major' : 'minor_or_patch',
+        });
       }
     } catch (e) {
-      findings.push({ pkg, declared, error: String(e) });
+      findings.push({ pkg, declared, error: String((e && e.message) || e).slice(0, 200) });
     }
   }
 
@@ -72,10 +94,12 @@ export async function checkDependencyVersions(monitor) {
   return {
     ok,
     status: ok ? 'recovered' : 'open',
-    severity: ok ? 'low' : (major ? 'high' : 'medium'),
+    severity: ok ? 'low' : major ? 'high' : 'medium',
     summary: ok
       ? `Dependencies up to date (${Object.keys(wanted).length} checked)`
-      : `Dependency drift: ${drifts.map((d) => `${d.pkg} ${d.declared}->${d.latest} (${d.drift})`).join(', ')}`,
+      : `Dependency drift: ${drifts
+          .map((d) => `${d.pkg} ${d.declared}->${d.latest} (${d.drift})`)
+          .join(', ')}`,
     evidence: { checked: Object.keys(wanted).length, drifts, findings },
   };
 }

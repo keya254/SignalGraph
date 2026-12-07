@@ -13,6 +13,14 @@ modules:
         function: resolver-2
       title: SignalGraph Explorer
       icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+  jira:projectPage:
+    - key: signalgraph-incident-page
+      resource: explorer
+      resolver:
+        function: resolver-2
+      title: SignalGraph
+      layout: blank
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
   function:
     - key: resolver
       handler: jira-global-page.handler
@@ -22,8 +30,18 @@ modules:
       handler: diagnostics.trigger
     - key: intake-trigger
       handler: intake-trigger.trigger
+    - key: alertmanager-trigger
+      handler: alertmanager-trigger.trigger
+    - key: grafana-trigger
+      handler: grafana-trigger.trigger
     - key: get-context
       handler: agents/context.run
+    - key: reconcile-trigger
+      handler: reconcile-trigger.run
+  scheduledTrigger:
+    - key: inbox-reconcile
+      function: reconcile-trigger
+      interval: fiveMinute
   action:
     - key: get-incident-context
       name: Get incident context
@@ -54,7 +72,7 @@ modules:
           proposed as an immutable proposal for a human to approve in the app UI.
         - Label hypotheses with strong/moderate/limited evidence.
       conversationStarters:
-        - Investigate MOBL-62
+        - Investigate the latest AquaFlow incident
         - What evidence do we have for this incident?
       actions:
         - get-incident-context
@@ -63,6 +81,10 @@ modules:
       function: diag-trigger
     - key: intake
       function: intake-trigger
+    - key: intake-alertmanager
+      function: alertmanager-trigger
+    - key: intake-grafana
+      function: grafana-trigger
 resources:
   - key: main-ui-kit
     path: src/frontend/main-ui-kit
@@ -74,6 +96,7 @@ permissions:
   scopes:
     - read:jira-work
     - write:jira-work
+    - manage:jira-configuration
     - read:jira-user
     - read:page:confluence
     - read:space:confluence

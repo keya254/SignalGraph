@@ -64,7 +64,17 @@ export async function probeJira() {
     if (!createRes.ok) {
       return { ok: true, write: false, project: project.key, issueType: issueType.name, status: createRes.status, body: createJson };
     }
-    return { ok: true, write: true, project: project.key, issueKey: createJson.key };
+    // Keep diagnostics from cluttering the project: delete the throwaway probe.
+    let cleaned = false;
+    try {
+      const deleteRes = await api.asApp().requestJira(route`/rest/api/3/issue/${createJson.key}`, {
+        method: 'DELETE',
+      });
+      cleaned = deleteRes.ok;
+    } catch (e) {
+      console.error('[probes] cleanup_failed', String(e));
+    }
+    return { ok: true, write: true, project: project.key, issueKey: createJson.key, cleaned };
   } catch (e) {
     return { ok: false, error: String(e) };
   }

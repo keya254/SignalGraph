@@ -1,22 +1,70 @@
 import * as repo from './repo';
 import { enrichWithGraph } from './teamworkGraph';
+import { deriveServiceHealth, latestObservation } from './nodeHealth.mjs';
+import { deriveDemoScope } from './demoScope.mjs';
 
+// Node palette by kind. Status (observed/configured/inferred/unknown) is conveyed
+// in the node label + data.meta, not by recolouring facts as causality.
 const COLORS = {
   service: { border: '#AE2E24', background: '#FFECEA' },
   impacted: { border: '#F5CD47', background: '#FFFAE6' },
   owner: { border: '#DFE1E6', background: '#F7F8F9' },
   incident: { border: '#85B8FF', background: '#E9F2FF' },
   runbook: { border: '#7EE2B8', background: '#E6FCF3' },
-  release: { border: '#F5CD47', background: '#FFFAE6' },
   team: { border: '#B8ACF6', background: '#F3F0FF' },
 };
 
-function graphNode(id, label, x, y, provenance, kind) {
+// Edge semantics: observed signal/flow vs configured mapping vs inferred impact.
+export const EDGE_STYLES = {
+  observed: { color: '#0C66E4', dashed: false, basisLabel: 'observed' },
+  configured: { color: '#6554C0', dashed: false, basisLabel: 'configured' },
+  inferred: { color: '#974F0C', dashed: true, basisLabel: 'inferred' },
+};
+
+function graphNode({
+  id,
+  label,
+  x,
+  y,
+  kind,
+  status,
+  health,
+  lifecycle,
+  freshness,
+  observedStatus,
+  observationSummary,
+  provenance,
+  basis,
+  teamRef,
+  runbookPageId,
+  criticality,
+  demo,
+  lastVerifiedAt,
+}) {
   const c = COLORS[kind] || COLORS.owner;
+  const stateLabel = lifecycle || health || status;
   return {
     id,
     position: { x, y },
-    data: { label: `${label}\n(${provenance})` },
+    data: {
+      label: `${label}\n${stateLabel} · ${provenance}`,
+      meta: {
+        kind,
+        status,
+        health: health || 'unknown',
+        lifecycle: lifecycle || null,
+        freshness: freshness || lastVerifiedAt || null,
+        observedStatus: observedStatus ?? null,
+        observationSummary: observationSummary || null,
+        teamRef: teamRef || null,
+        runbookPageId: runbookPageId || null,
+        criticality: criticality || null,
+        demo: Boolean(demo),
+        provenance,
+        basis,
+        lastVerifiedAt: lastVerifiedAt || null,
+      },
+    },
     style: {
       padding: 12,
       borderRadius: 8,
@@ -25,28 +73,36 @@ function graphNode(id, label, x, y, provenance, kind) {
       fontSize: 13,
       lineHeight: 1.45,
       fontWeight: 600,
-      width: 230,
+      width: 240,
       whiteSpace: 'pre-wrap',
       color: '#172B4D',
     },
   };
 }
 
-// Clear, directional, animated edge with an arrowhead and an optional status label.
-function graphEdge(id, source, target, color = '#6554C0', label) {
+function graphEdge({ id, source, target, edgeType, label, provenance, basis, lastVerifiedAt }) {
+  const style = EDGE_STYLES[edgeType] || EDGE_STYLES.inferred;
   return {
     id,
     source,
     target,
     type: 'smoothstep',
-    animated: true,
+    animated: edgeType === 'observed',
     label,
-    labelStyle: { fill: color, fontSize: 11, fontWeight: 600 },
+    data: { edgeType, provenance, basis, lastVerifiedAt: lastVerifiedAt || null },
+    labelStyle: { fill: style.color, fontSize: 11, fontWeight: 600 },
     labelBgStyle: { fill: '#FFFFFF', fillOpacity: 0.85 },
-    markerEnd: { type: 'arrowclosed', color, width: 22, height: 22 },
-    style: { stroke: color, strokeWidth: 2 },
+    markerEnd: { type: 'arrowclosed', color: style.color, width: 22, height: 22 },
+    style: {
+      stroke: style.color,
+      strokeWidth: 2,
+      strokeDasharray: style.dashed ? '6 4' : undefined,
+    },
   };
 }
+
+// Node status vocabulary shared with the UI list/legend.
+export const NODE_STATUS = ['observed', 'configured', 'inferred', 'unknown'];
 
 export async function getIncidentContext(issueKey, options = {}) {
   const userAri = options.userAri || null;
@@ -69,41 +125,211 @@ export async function getIncidentContext(issueKey, options = {}) {
     evidence = [];
   }
 
-  const ownerLabel = incident.ownerAccountId ? `Owner: ${incident.ownerAccountId}` : 'Owner: unmapped (triage)';
+  const observedAt = incident.lastSeen || null;
+  const verifiedAt = (asset && asset.verifiedAt) || null;
+  const hasOwner = Boolean(incident.ownerAccountId || incident.assigneeAccountId);
+  const ownerLabel = incident.assigneeDisplayName || incident.ownerAccountId || incident.assigneeAccountId;
   const hasRunbook = Boolean(asset && asset.runbookPageId);
+  const impacted = Array.isArray(asset && asset.impactedServices) ? asset.impactedServices : [];
+  const impactedIds = impacted
+    .map((svc) => (typeof svc === 'string' ? svc : svc && svc.externalId))
+    .filter(Boolean);
+  const impactedAssets = await Promise.all(
+    impactedIds.map(async (externalId) => {
+      try {
+        return await repo.getAsset(externalId);
+      } catch {
+        return null;
+      }
+    })
+  );
+
+  const observation = latestObservation(evidence);
+  const derived = deriveServiceHealth(observation, Date.now());
+  const observations = (evidence || [])
+    .filter((item) => item && item.data)
+    .map((item) => ({
+      id: item.id,
+      kind: item.kind,
+      summary: item.summary,
+      provenance: item.provenance,
+      observedAt: item.observedAt || null,
+      fetchedAt: item.fetchedAt || null,
+      data: item.data,
+    }))
+    .sort((a, b) =>
+      String(b.observedAt || b.fetchedAt || '').localeCompare(String(a.observedAt || a.fetchedAt || ''))
+    )
+    .slice(0, 20);
 
   const nodes = [
-    graphNode('incident', `Incident: ${issueKey}`, 0, 150, 'Jira', 'incident'),
-    graphNode('runbook', hasRunbook ? `Runbook: page ${asset.runbookPageId}` : 'Runbook: not configured', 0, 350, hasRunbook ? 'Confluence (configured)' : 'unavailable', 'runbook'),
-    graphNode('release', 'Recent release', 0, 520, 'unavailable (local)', 'release'),
-    graphNode('service', `Service (affected): ${incident.assetId}`, 320, 150, 'SignalGraph mapping (affected)', 'service'),
-    graphNode('owner', ownerLabel, 640, 20, 'SignalGraph mapping', 'owner'),
+    graphNode({
+      id: 'incident',
+      label: `Incident: ${issueKey}`,
+      x: 0,
+      y: 150,
+      kind: 'incident',
+      status: 'observed',
+      lifecycle: incident.state,
+      freshness: observedAt,
+      provenance: 'Jira issue',
+      basis: 'SignalGraph incident record',
+      lastVerifiedAt: observedAt,
+    }),
+    graphNode({
+      id: 'service',
+      label: `Service (affected): ${incident.assetId}`,
+      x: 340,
+      y: 150,
+      kind: 'service',
+      status: 'observed',
+      health: derived.health,
+      freshness: derived.freshness,
+      observedStatus: derived.observedStatus,
+      observationSummary: derived.observationSummary,
+      teamRef: asset && asset.teamRef,
+      runbookPageId: asset && asset.runbookPageId,
+      criticality: asset && asset.criticality,
+      demo: Boolean(asset && asset.demo),
+      provenance: 'SignalGraph intake event',
+      basis: 'signed event assetId',
+      lastVerifiedAt: observedAt,
+    }),
+    graphNode({
+      id: 'owner',
+      label: hasOwner ? `Owner: ${ownerLabel}` : 'Owner: unmapped (triage)',
+      x: 700,
+      y: 20,
+      kind: 'owner',
+      status: hasOwner ? 'configured' : 'unknown',
+      health: 'unknown',
+      freshness: hasOwner ? verifiedAt : null,
+      provenance: hasOwner
+        ? 'SignalGraph owner mapping'
+        : incident.triage
+          ? 'no owner mapping'
+          : 'asset mapped; owner not configured',
+      basis: hasOwner
+        ? 'configured ownerAccountId'
+        : incident.triage
+          ? 'unmapped — routed to triage'
+          : 'no configured ownerAccountId',
+      lastVerifiedAt: hasOwner ? verifiedAt : null,
+    }),
   ];
 
   const edges = [
-    graphEdge('e-svc-inc', 'service', 'incident', '#0C66E4', 'signal'),
-    graphEdge('e-svc-owner', 'service', 'owner', '#6554C0', 'owner'),
-    graphEdge('e-inc-runbook', 'incident', 'runbook', '#216E4E', 'runbook'),
-    graphEdge('e-inc-release', 'incident', 'release', '#974F0C', 'recent change'),
+    graphEdge({
+      id: 'e-svc-inc',
+      source: 'service',
+      target: 'incident',
+      edgeType: 'observed',
+      label: 'observed signal',
+      provenance: 'SignalGraph intake → Jira',
+      basis: 'signed event on this asset created/updated the incident',
+      lastVerifiedAt: observedAt,
+    }),
+    graphEdge({
+      id: 'e-svc-owner',
+      source: 'service',
+      target: 'owner',
+      edgeType: 'configured',
+      label: hasOwner ? 'configured owner' : 'no owner',
+      provenance: 'SignalGraph mapping',
+      basis: hasOwner
+        ? 'admin-configured owner for this asset'
+        : incident.triage
+          ? 'no configured owner (triage)'
+          : 'asset mapped to a project; no owner configured',
+      lastVerifiedAt: hasOwner ? verifiedAt : null,
+    }),
   ];
 
-  // Impact propagation: affected service -> downstream services (illustrative local mapping).
-  const impacted = Array.isArray(asset && asset.impactedServices) ? asset.impactedServices : [];
+  // Runbook: configured evidence only. If unset we show an explicit "not configured"
+  // node with no edge rather than implying a relationship that does not exist.
+  nodes.push(
+    graphNode({
+      id: 'runbook',
+      label: hasRunbook ? `Runbook: page ${asset.runbookPageId}` : 'Runbook: not configured',
+      x: 0,
+      y: 350,
+      kind: 'runbook',
+      status: hasRunbook ? 'configured' : 'unknown',
+      health: 'unknown',
+      freshness: hasRunbook ? verifiedAt : null,
+      provenance: hasRunbook ? 'Confluence (configured)' : 'no runbook mapping',
+      basis: hasRunbook ? 'configured runbookPageId' : 'no runbookPageId configured',
+      lastVerifiedAt: hasRunbook ? verifiedAt : null,
+    })
+  );
+  if (hasRunbook) {
+    edges.push(
+      graphEdge({
+        id: 'e-inc-runbook',
+        source: 'incident',
+        target: 'runbook',
+        edgeType: 'configured',
+        label: 'configured runbook',
+        provenance: 'SignalGraph → Confluence',
+        basis: 'runbookPageId mapping',
+        lastVerifiedAt: verifiedAt,
+      })
+    );
+  }
+
+  // Impact propagation is INFERRED from configured impactedServices, never observed.
   let prev = 'service';
   impacted.forEach((svc, i) => {
+    const externalId = typeof svc === 'string' ? svc : svc && svc.externalId;
+    const target = impactedAssets[i];
+    const team = target && target.teamRef;
     const id = `impact-${i}`;
-    nodes.push(graphNode(id, `Affected: ${svc}`, 320, 350 + i * 120, 'SignalGraph mapping (impact)', 'impacted'));
-    edges.push(graphEdge(`e-impact-${i}`, prev, id, '#AE2E24', 'impacts'));
+    nodes.push(
+      graphNode({
+        id,
+        label: `Potentially affected: ${externalId || svc}${team ? ` (${team})` : ''}`,
+        x: 340,
+        y: 350 + i * 120,
+        kind: 'impacted',
+        status: 'inferred',
+        health: 'impacted',
+        freshness: (target && target.verifiedAt) || verifiedAt,
+        teamRef: team,
+        runbookPageId: target && target.runbookPageId,
+        criticality: target && target.criticality,
+        demo: Boolean(target && target.demo),
+        provenance: 'SignalGraph impact mapping',
+        basis: `configured impactedServices — not observed${team ? `; team ${team}` : '; team unmapped'}`,
+        lastVerifiedAt: (target && target.verifiedAt) || verifiedAt,
+      })
+    );
+    edges.push(
+      graphEdge({
+        id: `e-impact-${i}`,
+        source: prev,
+        target: id,
+        edgeType: 'inferred',
+        label: 'may impact',
+        provenance: 'SignalGraph impact mapping',
+        basis: 'configured impactedServices mapping; causality not observed',
+        lastVerifiedAt: (target && target.verifiedAt) || verifiedAt,
+      })
+    );
     prev = id;
   });
 
   const enriched = await enrichWithGraph({ nodes, edges }, userAri);
+  const tasks = await repo.listTasks(issueKey).catch(() => []);
 
   return {
     issueKey,
     incident,
     correlation: correlation || null,
     evidence,
+    observations,
+    tasks: (tasks || []).sort((a, b) => String(a.templateKey).localeCompare(String(b.templateKey))),
+    demo: Boolean((asset && asset.demo) || (incident && incident.demo)),
+    demoScope: deriveDemoScope(observations),
     graph: enriched.graph,
     graphStatus: enriched.graphStatus,
   };

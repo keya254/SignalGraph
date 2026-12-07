@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import api, { route } from '@forge/api';
 import * as repo from './repo';
+import { addWatchers } from './assignments';
+import { assignIssue } from './jiraIssues';
 
 const PROPOSAL_TTL_MS = 15 * 60 * 1000;
 
@@ -128,13 +130,43 @@ export async function approveProposal(proposalId, { actorAccountId = null } = {}
 
   const targetProject = (proposal.payload && proposal.payload.projectKey) || incident.projectKey;
   const summary = (proposal.payload && proposal.payload.summary) || `Remediation for ${incident.assetId || proposal.issueKey}`;
+  const label = (proposal.payload && proposal.payload.label) || 'sg-remediation';
   const remediationIssueKey = await createIssue(
     targetProject,
     summary,
     (proposal.payload && proposal.payload.description) || `Approved remediation for ${proposal.issueKey}.`,
-    'sg-remediation'
+    label
   );
   await linkIssues(remediationIssueKey, proposal.issueKey);
+
+  if (proposal.payload && proposal.payload.assigneeAccountId) {
+    await assignIssue(remediationIssueKey, proposal.payload.assigneeAccountId).catch(() => {});
+  }
+  if (proposal.payload && Array.isArray(proposal.payload.watcherAccountIds)) {
+    await addWatchers(remediationIssueKey, proposal.payload.watcherAccountIds);
+  }
+
+  if (proposal.payload && proposal.payload.taskKey) {
+    try {
+      const task = await repo.getTask(proposal.issueKey, proposal.payload.taskKey);
+      if (task) {
+        await repo.putTask({
+          ...task,
+          status: 'created',
+          issueKey: remediationIssueKey,
+          assigneeAccountId: proposal.payload.assigneeAccountId || task.assigneeAccountId || null,
+          assigneeDisplayName: proposal.payload.assigneeDisplayName || task.assigneeDisplayName || null,
+          assigneeGroup: proposal.payload.assigneeGroup || task.assigneeGroup || null,
+          skills: proposal.payload.skills || task.skills || [],
+          assignmentRationale: proposal.payload.assignmentRationale || task.assignmentRationale || null,
+          proposalId,
+          updatedAt: new Date().toISOString(),
+        });
+      }
+    } catch (e) {
+      console.error('[approvals] task_update_failed', String(e));
+    }
+  }
 
   const executed = {
     ...proposal,
@@ -146,7 +178,7 @@ export async function approveProposal(proposalId, { actorAccountId = null } = {}
   await repo.addAudit({
     operationId: `audit-${proposalId}`,
     actor: actorAccountId,
-    action: 'approve-proposal',
+    action: proposal.payload && proposal.payload.taskKey ? 'approve-task' : 'approve-proposal',
     proposalId,
     incidentKey: proposal.issueKey,
     result: 'executed',
@@ -154,5 +186,10 @@ export async function approveProposal(proposalId, { actorAccountId = null } = {}
     timestamp: new Date().toISOString(),
   });
 
-  return { ok: true, remediationIssueKey, proposalId };
+  return {
+    ok: true,
+    remediationIssueKey,
+    taskIssueKey: proposal.payload && proposal.payload.taskKey ? remediationIssueKey : undefined,
+    proposalId,
+  };
 }

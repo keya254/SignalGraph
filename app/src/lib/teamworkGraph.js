@@ -99,12 +99,27 @@ export async function enrichWithGraph(baseGraph, userAri) {
     }
     const nodes = baseGraph.nodes.slice();
     const edges = baseGraph.edges.slice();
+    const observedAt = new Date().toISOString();
     teams.forEach((team, i) => {
       const id = `team-${team.id || i}`;
       nodes.push({
         id,
-        position: { x: 640, y: 160 + i * 120 },
-        data: { label: `Your team: ${team.displayName}\n(Teamwork Graph)` },
+        position: { x: 700, y: 160 + i * 120 },
+        data: {
+          label: `Team: ${team.displayName}\nconfigured · Teamwork Graph`,
+          meta: {
+            kind: 'team',
+            status: 'configured',
+            health: 'unknown',
+            lifecycle: null,
+            freshness: observedAt,
+            observedStatus: null,
+            observationSummary: null,
+            provenance: 'Teamwork Graph (as current user)',
+            basis: 'team membership query',
+            lastVerifiedAt: observedAt,
+          },
+        },
         style: {
           padding: 12,
           borderRadius: 8,
@@ -113,7 +128,7 @@ export async function enrichWithGraph(baseGraph, userAri) {
           fontSize: 13,
           lineHeight: 1.45,
           fontWeight: 600,
-          width: 230,
+          width: 240,
           whiteSpace: 'pre-wrap',
           color: '#172B4D',
         },
@@ -123,8 +138,14 @@ export async function enrichWithGraph(baseGraph, userAri) {
         source: 'owner',
         target: id,
         type: 'smoothstep',
-        animated: true,
-        label: 'member',
+        animated: false,
+        label: 'team member (graph)',
+        data: {
+          edgeType: 'configured',
+          provenance: 'Teamwork Graph (as current user)',
+          basis: 'team membership query — not incident causality',
+          lastVerifiedAt: observedAt,
+        },
         labelStyle: { fill: '#6554C0', fontSize: 11, fontWeight: 600 },
         labelBgStyle: { fill: '#FFFFFF', fillOpacity: 0.85 },
         markerEnd: { type: 'arrowclosed', color: '#6554C0', width: 22, height: 22 },

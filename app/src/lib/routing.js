@@ -1,6 +1,10 @@
 import api, { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import * as repo from './repo';
+import { getRoutingConfig } from './routingConfig';
+import { resolveRouteFromRules } from './routingRules.mjs';
+import { distributeTasks } from './taskDistribution';
+import { addWatchers, resolveAssignment } from './assignments';
 
 // Short, Jira-safe label derived from a fingerprint (used as a reconciliation marker
 // so a lost create response cannot produce a duplicate incident).
@@ -57,14 +61,18 @@ async function findExistingIncidentKey(projectKey, label) {
   return issues[0] ? issues[0].key : null;
 }
 
-function descriptionAdf(event, triage) {
+function descriptionAdf(event, triage, asset, resolved) {
   const lines = [
     `Service: ${event.assetId}`,
     `Environment: ${event.environment}`,
     `Signal: ${event.signalType} (${event.status})`,
     `Severity: ${event.severity || 'unspecified'}`,
-    triage ? 'Ownership: UNMAPPED — routed to triage (no owner guessed).' : 'Ownership: mapped asset.',
+    triage ? 'Ownership: UNMAPPED — routed to triage (no owner guessed).' : 'Ownership: mapped asset/rule.',
   ];
+  if (asset && asset.teamRef) lines.push(`Team: ${asset.teamRef}`);
+  if (asset && asset.criticality) lines.push(`Criticality: ${asset.criticality}`);
+  if (resolved && resolved.ruleId) lines.push(`Routing rule: ${resolved.ruleId} (${resolved.rationale})`);
+  if (resolved && resolved.slaMinutes) lines.push(`Response SLA: ${resolved.slaMinutes} minutes`);
   if (event.summary) lines.push(`Summary: ${event.summary}`);
   return {
     type: 'doc',
@@ -117,23 +125,24 @@ async function assignIssue(issueKey, accountId) {
 
 // Attach the mapped Confluence runbook as evidence (title + link only; we do not
 // copy restricted page bodies into the incident). Idempotent per incident/page.
-async function ensureRunbookEvidence(incident, asset) {
-  if (!asset || !asset.runbookPageId) return;
-  const evidenceId = `runbook-${asset.runbookPageId}`;
+async function ensureRunbookEvidence(incident, asset, runbookPageIdOverride) {
+  const runbookPageId = runbookPageIdOverride || (asset && asset.runbookPageId);
+  if (!runbookPageId) return;
+  const evidenceId = `runbook-${runbookPageId}`;
   const existing = await repo.listEvidence(incident.key);
   if (existing.some((e) => e && e.id === evidenceId)) return;
   try {
     const res = await api
       .asApp()
-      .requestConfluence(route`/wiki/api/v2/pages/${asset.runbookPageId}?body-format=storage`);
+      .requestConfluence(route`/wiki/api/v2/pages/${runbookPageId}?body-format=storage`);
     if (!res.ok) return;
     const page = await readJson(res);
     await repo.addEvidence(incident.key, {
       id: evidenceId,
       kind: 'runbook',
-      summary: `${page.title || 'Runbook'} (page ${asset.runbookPageId})`,
+      summary: `${page.title || 'Runbook'} (page ${runbookPageId})`,
       provenance: 'Confluence',
-      pageId: String(asset.runbookPageId),
+      pageId: String(runbookPageId),
       fetchedAt: new Date().toISOString(),
     });
   } catch (e) {
@@ -166,11 +175,40 @@ async function ensureMonitorEvidence(incident, event) {
 export async function routeIncident(event, correlation) {
   const now = new Date().toISOString();
   const asset = await repo.getAsset(event.assetId);
+  const routingConfig = await getRoutingConfig();
+  const resolved = resolveRouteFromRules(routingConfig.rules, event, asset);
+  const effectiveAsset = {
+    ...(asset || {}),
+    ownerAccountId: resolved.ownerAccountId,
+    teamRef: resolved.teamRef,
+    runbookPageId: resolved.runbookPageId,
+    issueTypeId: resolved.issueTypeId || (asset && asset.issueTypeId),
+  };
 
-  // Already linked: touch the incident, no new Jira write.
+  // Already linked: touch the incident, no new Jira incident write.
   if (correlation.incidentKey) {
     const existing = await repo.getIncident(correlation.incidentKey);
     if (existing) {
+      const slaMinutes = resolved.slaMinutes ?? existing.slaMinutes ?? null;
+      const slaDueAt = slaMinutes
+        ? new Date(Date.parse(existing.firstSeen || now) + slaMinutes * 60000).toISOString()
+        : existing.slaDueAt || null;
+      const ruleChanged = resolved.ruleId && resolved.ruleId !== existing.ruleId;
+      let assignment = null;
+      if (
+        !existing.assigneeAccountId &&
+        !existing.ownerAccountId &&
+        (resolved.ownerAccountId || resolved.ownerEmail || resolved.assigneeGroup)
+      ) {
+        assignment = await resolveAssignment(resolved);
+        if (assignment.assignee) {
+          await assignIssue(existing.key, assignment.assignee.accountId);
+        }
+        await addWatchers(
+          existing.key,
+          assignment.watchers.map((watcher) => watcher.accountId)
+        );
+      }
       const updated = {
         ...existing,
         lastSeen: correlation.lastSeen || event.observedAt || now,
@@ -179,26 +217,76 @@ export async function routeIncident(event, correlation) {
         severity: event.severity || existing.severity,
         summary: event.summary || existing.summary,
         signalType: event.signalType || existing.signalType,
+        ownerAccountId:
+          (assignment && assignment.assignee && assignment.assignee.accountId) ||
+          resolved.ownerAccountId ||
+          existing.ownerAccountId ||
+          null,
+        assigneeAccountId:
+          (assignment && assignment.assignee && assignment.assignee.accountId) ||
+          existing.assigneeAccountId ||
+          null,
+        assigneeDisplayName:
+          (assignment && assignment.assignee && assignment.assignee.displayName) ||
+          existing.assigneeDisplayName ||
+          null,
+        assigneeGroup: resolved.assigneeGroup || existing.assigneeGroup || null,
+        skills:
+          assignment && assignment.skills.length
+            ? assignment.skills
+            : resolved.skills.length
+              ? resolved.skills
+              : existing.skills || [],
+        assignmentRationale: assignment ? assignment.rationale : existing.assignmentRationale || null,
+        watchers: assignment && assignment.watchers.length ? assignment.watchers : existing.watchers || [],
+        teamRef: resolved.teamRef || existing.teamRef || null,
+        ruleId: resolved.ruleId || existing.ruleId || null,
+        routingRationale: resolved.rationale,
+        slaMinutes,
+        slaDueAt,
       };
       await repo.putIncident(updated);
-      await ensureRunbookEvidence(updated, asset);
+      await ensureRunbookEvidence(updated, effectiveAsset, resolved.runbookPageId);
       await ensureMonitorEvidence(updated, event);
+      await distributeTasks(updated, resolved);
+      if (ruleChanged) {
+        await repo
+          .addAudit({
+            operationId: `route-rule-change-${updated.key}-${Date.now()}`,
+            action: 'route.rule_changed',
+            incidentKey: updated.key,
+            assetId: event.assetId,
+            ruleId: resolved.ruleId,
+            rationale: resolved.rationale,
+            at: now,
+          })
+          .catch(() => {});
+      }
       return updated;
     }
   }
 
-  const { projectKey, triage } = await resolveProjectKey(asset);
+  let projectKey = resolved.projectKey;
+  let triage = false;
+  if (!projectKey) {
+    const fallback = await resolveProjectKey(asset);
+    projectKey = fallback.projectKey;
+    triage = fallback.triage;
+  }
+
+  const issueTypeId =
+    resolved.issueTypeId || (asset && asset.issueTypeId) || (await getCreateIssueTypeId(projectKey));
   const label = labelForFingerprint(correlation.fingerprint);
+  const assignment = await resolveAssignment(resolved);
 
   let issueKey = await findExistingIncidentKey(projectKey, label);
   if (!issueKey) {
-    const issueTypeId = await getCreateIssueTypeId(projectKey);
     const summary = `[${event.severity || 'signal'}] ${event.assetId}: ${event.summary || event.signalType}`;
     issueKey = await createIncidentIssue({
       projectKey,
       issueTypeId,
       summary,
-      description: descriptionAdf(event, triage),
+      description: descriptionAdf(event, triage, effectiveAsset, resolved),
       label,
     });
     await setIssueMarker(issueKey, {
@@ -207,13 +295,22 @@ export async function routeIncident(event, correlation) {
       assetId: event.assetId,
       createdAt: now,
     });
-    if (asset && asset.ownerAccountId) {
-      await assignIssue(issueKey, asset.ownerAccountId);
-    }
   }
+  if (assignment.assignee) {
+    await assignIssue(issueKey, assignment.assignee.accountId);
+  }
+  await addWatchers(
+    issueKey,
+    assignment.watchers.map((watcher) => watcher.accountId)
+  );
 
   const updatedCorrelation = { ...correlation, incidentKey: issueKey };
   await repo.putCorrelation(updatedCorrelation);
+
+  const slaMinutes = resolved.slaMinutes ?? null;
+  const slaDueAt = slaMinutes
+    ? new Date(Date.parse(correlation.firstSeen || now) + slaMinutes * 60000).toISOString()
+    : null;
 
   const incident = {
     key: issueKey,
@@ -224,14 +321,46 @@ export async function routeIncident(event, correlation) {
     severity: event.severity,
     summary: event.summary || event.signalType,
     signalType: event.signalType,
-    ownerAccountId: (asset && asset.ownerAccountId) || null,
+    ownerAccountId: (assignment.assignee && assignment.assignee.accountId) || resolved.ownerAccountId || null,
+    assigneeAccountId: (assignment.assignee && assignment.assignee.accountId) || null,
+    assigneeDisplayName: (assignment.assignee && assignment.assignee.displayName) || null,
+    assigneeGroup: resolved.assigneeGroup || null,
+    skills: assignment.skills,
+    assignmentRationale: assignment.rationale,
+    watchers: assignment.watchers,
+    teamRef: effectiveAsset.teamRef || null,
+    ruleId: resolved.ruleId || null,
+    routingRationale: resolved.rationale,
+    slaMinutes,
+    slaDueAt,
+    demo: Boolean(asset && asset.demo),
     triage,
     firstSeen: correlation.firstSeen,
     lastSeen: correlation.lastSeen || event.observedAt || now,
     occurrenceCount: correlation.occurrenceCount,
   };
   await repo.putIncident(incident);
-  await ensureRunbookEvidence(incident, asset);
+  await ensureRunbookEvidence(incident, effectiveAsset, resolved.runbookPageId);
   await ensureMonitorEvidence(incident, event);
+  await distributeTasks(incident, resolved);
+  await repo
+    .addAudit({
+      operationId: `route-${incident.key}-${Date.now()}`,
+      action: 'route.incident',
+      incidentKey: incident.key,
+      assetId: event.assetId,
+      projectKey,
+      ownerAccountId: incident.ownerAccountId,
+      assigneeGroup: incident.assigneeGroup,
+      skills: incident.skills,
+      watchers: incident.watchers.map((watcher) => watcher.accountId),
+      teamRef: incident.teamRef,
+      triage,
+      ruleId: resolved.ruleId,
+      rationale: resolved.rationale,
+      taskTemplates: resolved.tasks.map((task) => task.key),
+      at: now,
+    })
+    .catch(() => {});
   return incident;
 }

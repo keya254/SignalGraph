@@ -1,10 +1,12 @@
 import { runAllProbes } from './lib/probes';
-import { ensureAsset, ensureSource, getIncident, listCorrelations, listIncidents, repoSelfTest } from './lib/repo';
+import { ensureAsset, ensureSource, getIncident, listCorrelations, listIncidents, putAsset, repoSelfTest } from './lib/repo';
 import { getIncidentContext } from './lib/explorer';
 import { approveProposal, createProposal } from './lib/approvals';
 import { simulate } from './lib/simulator';
 import { run as agentRun } from './agents/context';
 import { getGraphConfig, setGraphConfig } from './lib/teamworkGraph';
+import { createSource, rotateSource } from './lib/sources';
+import { DEMO_PROJECT_KEY, DEMO_RUNBOOK_PAGE_ID } from './lib/demoConfig.mjs';
 
 // Web trigger handler: runs integration probes, a storage self-test, and seeds a
 // 'simulator' source so we can sign test events against the intake trigger.
@@ -29,11 +31,14 @@ export async function trigger(event) {
 
   let demoAsset;
   try {
-    demoAsset = await ensureAsset('payments-api-prod', {
-      projectKey: 'MOBL',
-      runbookPageId: '262295',
-      impactedServices: ['checkout-service', 'storefront-web', 'order-events'],
+    demoAsset = await ensureAsset('aquaflow-payment-processor', {
+      projectKey: DEMO_PROJECT_KEY,
+      runbookPageId: DEMO_RUNBOOK_PAGE_ID,
+      impactedServices: ['aquaflow-tenant-ledger', 'aquaflow-customer-care', 'aquaflow-mobile-app', 'aquaflow-web-portal'],
     });
+    if (demoAsset && !demoAsset.error && demoAsset.runbookPageId !== DEMO_RUNBOOK_PAGE_ID) {
+      demoAsset = await putAsset({ ...demoAsset, runbookPageId: DEMO_RUNBOOK_PAGE_ID });
+    }
   } catch (e) {
     demoAsset = { error: String(e) };
   }
@@ -104,6 +109,19 @@ export async function trigger(event) {
     }
     if (qp.setGraphKey && qp.setGraphKey[0]) {
       actionResult = await setGraphConfig({ queryKey: qp.setGraphKey[0] });
+    }
+    if (qp.providerSource && qp.providerSource[0]) {
+      const provider = qp.providerSource[0];
+      if (!['alertmanager', 'grafana'].includes(provider)) throw new Error('provider_must_be_alertmanager_or_grafana');
+      const sourceId = `provider-test-${provider}`;
+      let created;
+      try {
+        created = await rotateSource(sourceId, 'diagnostics');
+      } catch {
+        created = await createSource({ sourceId, name: `Provider test ${provider}`, provider }, 'diagnostics');
+      }
+      // Dev-only: the provider needs the secret to authenticate its webhook.
+      actionResult = { sourceId, provider, keyId: created.keyId, secret: created.secret };
     }
     if (qp.graphconfig) {
       actionResult = await getGraphConfig();

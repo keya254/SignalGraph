@@ -31,3 +31,5 @@ npm-debug.log*
 # external gateway
 external/gateway/node_modules/
 external/gateway/.env
+external/gateway/config/monitors.json
+external/gateway/data/
