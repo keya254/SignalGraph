@@ -108,6 +108,7 @@ export default function App() {
 
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', marginBottom: 8 }}>
               <span style={chip('Service', '#0C66E4')}>Service</span>
+              <span style={chip('Affected', '#974F0C')}>Affected</span>
               <span style={chip('Owner', '#44546F')}>Owner</span>
               <span style={chip('Incident', '#0C66E4')}>Incident</span>
               <span style={chip('Runbook', '#216E4E')}>Runbook</span>
