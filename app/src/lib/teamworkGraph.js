@@ -103,15 +103,17 @@ export async function enrichWithGraph(baseGraph, userAri) {
       const id = `team-${team.id || i}`;
       nodes.push({
         id,
-        position: { x: 0, y: 240 + i * 90 },
+        position: { x: 0, y: 240 + i * 100 },
         data: { label: `Team: ${team.displayName}\n(Teamwork Graph)` },
         style: {
-          padding: 10,
+          padding: 12,
           borderRadius: 8,
-          border: '1px solid #B8ACF6',
+          border: '1.5px solid #B8ACF6',
           background: '#F3F0FF',
-          fontSize: 12,
-          width: 180,
+          fontSize: 13,
+          lineHeight: 1.45,
+          fontWeight: 600,
+          width: 230,
           whiteSpace: 'pre-wrap',
           color: '#172B4D',
         },

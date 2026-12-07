@@ -1,18 +1,30 @@
 import * as repo from './repo';
 import { enrichWithGraph } from './teamworkGraph';
 
+const NODE_COLORS = {
+  service: { border: '#85B8FF', background: '#E9F2FF' },
+  owner: { border: '#DFE1E6', background: '#F7F8F9' },
+  incident: { border: '#85B8FF', background: '#E9F2FF' },
+  runbook: { border: '#7EE2B8', background: '#E6FCF3' },
+  release: { border: '#F5CD47', background: '#FFFAE6' },
+  team: { border: '#B8ACF6', background: '#F3F0FF' },
+};
+
 function graphNode(id, label, x, y, provenance) {
+  const palette = NODE_COLORS[id] || NODE_COLORS[String(id).split('-')[0]] || NODE_COLORS.owner;
   return {
     id,
     position: { x, y },
     data: { label: `${label}\n(${provenance})` },
     style: {
-      padding: 10,
+      padding: 12,
       borderRadius: 8,
-      border: '1px solid #DCDFE4',
-      background: '#FFFFFF',
-      fontSize: 12,
-      width: 180,
+      border: `1.5px solid ${palette.border}`,
+      background: palette.background,
+      fontSize: 13,
+      lineHeight: 1.45,
+      fontWeight: 600,
+      width: 230,
       whiteSpace: 'pre-wrap',
       color: '#172B4D',
     },

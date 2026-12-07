@@ -42,6 +42,7 @@ export default function App() {
   const [error, setError] = useState(null);
   const [proposal, setProposal] = useState(null);
   const [actionMsg, setActionMsg] = useState(null);
+  const [showList, setShowList] = useState(false);
 
   useEffect(() => {
     invoke('getIncidentContext')
@@ -53,6 +54,7 @@ export default function App() {
   if (!data) return <div style={{ padding: 16, color: palette.subtle, fontFamily: 'system-ui' }}>Loading incident context...</div>;
 
   const { issueKey, incident, correlation, evidence, graph, graphStatus } = data;
+  const labelById = Object.fromEntries((graph.nodes || []).map((n) => [n.id, String(n.data.label).replace(/\n/g, ' ')]));
 
   const propose = async () => {
     try {
@@ -103,13 +105,58 @@ export default function App() {
                 ? 'Teamwork Graph: connected (teams enriched as the current user).'
                 : `Teamwork Graph: ${graphStatus || 'unavailable'} — showing labelled local mapping.`}
             </div>
-            <div style={{ height: 380, border: `1px solid ${palette.border}`, borderRadius: 8, background: palette.canvas }}>
-              <ReactFlow nodes={graph.nodes} edges={graph.edges} fitView nodesDraggable nodesConnectable={false}>
-                <Background />
-                <Controls />
-                <MiniMap pannable zoomable />
-              </ReactFlow>
+
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', marginBottom: 8 }}>
+              <span style={chip('Service', '#0C66E4')}>Service</span>
+              <span style={chip('Owner', '#44546F')}>Owner</span>
+              <span style={chip('Incident', '#0C66E4')}>Incident</span>
+              <span style={chip('Runbook', '#216E4E')}>Runbook</span>
+              <span style={chip('Release', '#974F0C')}>Release</span>
+              <span style={chip('Team', '#6554C0')}>Team (Teamwork Graph)</span>
+              <button style={{ marginLeft: 'auto' }} onClick={() => setShowList((v) => !v)}>
+                {showList ? 'Show graph' : 'Show list view'}
+              </button>
             </div>
+
+            {showList ? (
+              <div style={{ border: `1px solid ${palette.border}`, borderRadius: 8, padding: 12 }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+                  <thead>
+                    <tr style={{ textAlign: 'left', color: palette.subtle }}>
+                      <th style={{ padding: '4px 8px' }}>Relationship</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(graph.edges || []).map((e) => (
+                      <tr key={e.id} style={{ borderTop: `1px solid ${palette.border}` }}>
+                        <td style={{ padding: '6px 8px' }}>
+                          <strong>{labelById[e.source] || e.source}</strong>
+                          {'  →  '}
+                          <strong>{labelById[e.target] || e.target}</strong>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div style={{ height: 460, border: `1px solid ${palette.border}`, borderRadius: 8, background: palette.canvas }}>
+                <ReactFlow
+                  nodes={graph.nodes}
+                  edges={graph.edges}
+                  fitView
+                  fitViewOptions={{ padding: 0.2, minZoom: 0.85, maxZoom: 1.2 }}
+                  minZoom={0.5}
+                  maxZoom={1.5}
+                  nodesDraggable
+                  nodesConnectable={false}
+                >
+                  <Background />
+                  <Controls />
+                  <MiniMap pannable zoomable />
+                </ReactFlow>
+              </div>
+            )}
           </Section>
 
           <Section title="Evidence">
