@@ -2,14 +2,16 @@
 ## Product, architecture and implementation handbook
 **Codegeist 2026 • Apps for Software Teams • Draft v1.0 • 7 December 2026**
 
-Working name: SignalGraph (formerly Signal-to-Owner). This is a proposed implementation, not a deployed or certified product. Source: the supplied Signal-to-Owner specification and Codegeist brief, expanded with official Atlassian documentation listed below.
+Working name: SignalGraph (formerly Signal-to-Owner). A development Forge app and gateway prototype exist, but SignalGraph is not a production-certified or Marketplace-ready product. Source: the supplied Signal-to-Owner specification and Codegeist brief, expanded with official Atlassian documentation listed below.
+
+**Current-document note (2026-12-07):** The active product direction is integrations-first: connect existing monitoring/CI/security tools to the Forge control plane, and keep `external/gateway` as an optional customer-operated probe/adapter. The actual gateway is a small Node.js service with scheduled monitors; it is not the larger PostgreSQL/Fastify/Dokploy gateway design described in some deployment sketches below. Treat those sketches as future design options, not current implementation. Current code status and agent priorities are in `BUILD-PLAN.md` §§18–19; coding agents must also read `app/AGENTS.md`.
 
 ## 1. Product strategy
-SignalGraph connects external operational signals to organizational context and turns them into accountable work. It is not a monitoring system, SIEM or replacement for Jira Service Management (JSM). Its primary users are SREs, platform engineers, incident managers and security teams. Administrators configure sources and ownership; responders investigate; service owners approve remediation; business stakeholders receive sanitized updates.
+SignalGraph connects alerts and findings from tools a company already uses to organizational context and accountable Jira work. It is not a replacement for monitoring platforms, SIEM, or Jira Service Management (JSM). Its primary users are SREs, platform engineers, incident managers and security teams. Administrators configure provider sources and service ownership; responders investigate; service owners approve remediation; business stakeholders receive sanitized updates. Application SDKs are optional for signals unavailable from existing tools.
 
 **Promise:** From signal to context. From context to action.
 
-The differentiator is an evidence-linked relationship explorer, not ticket creation alone. Use Teamwork Graph to enrich investigations, Rovo to reason over evidence and Jira to execute approved work. Keep the deterministic event pipeline independent of AI. Target Teamwork Graph and Rovo bonuses first; MCP and Marketplace only after the core works.
+The differentiator is an evidence-linked relationship explorer, not ticket creation alone. Use Teamwork Graph to enrich investigations, Rovo to reason over permission-appropriate evidence and Jira to execute approved work. Keep deterministic provider verification, normalization, deduplication and routing independent of AI. Prioritize easy setup for existing tools; the self-hosted gateway is optional.
 
 ## 2. Real-world business scenarios
 These are illustrative deployments, not actual customer results.
@@ -22,6 +24,7 @@ These are illustrative deployments, not actual customer results.
 | Healthcare: hygiene monitoring camera offline | Map device to ward and technical owner; notify authorized staff; avoid patient imagery and identifiers; human verifies restoration | Reduced monitoring gaps without claiming infection prevention |
 | Retail: POS service outage | Connect stores, payment service and support owner; group store alerts into parent incident; provide approved business update | Less duplicate work and clearer store impact |
 | SaaS security: vulnerable library in production | Connect scanner finding to component, release and owner; prioritize exposure and fix availability; create remediation independent of outage | Accountable patching and auditability |
+| Water utility: meter readings stop arriving | Trace meter/communications → ingestion → reading store → consumption calculation → billing → invoice delivery → payment reconciliation. Show the first observed failure, stale-data scope, billing runs at risk, mapped owners, and next actions. A missing meter reading can delay a bill; it does not prove the payment system is broken or that every affected tenant is unpaid. | Quantify operational and revenue exposure early, reduce delayed billing, and coordinate meter, data-platform, billing, and customer-service teams |
 
 ### Golden demo: payment service incident
 1. Seed a Jira OPS project, a SEC remediation project, service ownership records and a Confluence rollback guide. Seed a release work item and related documentation.
@@ -30,15 +33,23 @@ These are illustrative deployments, not actual customer results.
 4. Send a dependency finding; show it as a risk, not proof of outage cause. Rovo ranks the recent release as a hypothesis, identifies missing logs and drafts a response.
 5. Approve creation of a linked security remediation task. Send recovery; mark the signal recovered, and let configured policy or human confirmation resolve the incident. Keep remediation open.
 
+### Planned flagship demo: water utility billing impact
+
+This is a proposed, synthetic demonstration—not a deployed customer integration. Seed a fictional utility with a tenant/building hierarchy, water meters, a meter-ingestion API, reading store, consumption/billing service, invoice delivery, payment processor, and tenant ledger. Add explicit dependency/data-flow mappings, per-node owners, runbooks, expected telemetry intervals, and synthetic observations. Simulate one meter cohort going silent, then show where readings become stale, which billing cycle is blocked or at risk, the affected buildings/meters and tenant count, and the teams responsible. Separately simulate a payment-processor decline or settlement delay to demonstrate that billing and payment failures are different incidents that may intersect downstream.
+
+The graph must distinguish observed facts (for example, a meter heartbeat stopped at 10:14 UTC, an ingestion endpoint returned HTTP 503, or a billing run rejected 84 stale readings) from configured relationships and inferred consequences (for example, 84 accounts may receive a late bill). Label every edge with its relationship type, evidence/provenance, last verification time and confidence or basis. Show a visible “impact is inferred from configured data flow” note where causality is not proven. Avoid fabricated live data; mark demo data clearly.
+
 ## 3. Architecture
 ```mermaid
 flowchart TD
- A[Monitoring / IoT / CI / scanners] --> B[Forge web trigger: authenticate]
- B --> C[Durable inbox + async queue]
- C --> D[Normalize / correlate / route]
- D --> E[Forge SQL or KVS]
- D --> F[Jira / JSM work items]
- G[Custom UI in Jira] --> H[Forge resolver: current user]
+ A[Existing monitoring / CI / scanners] --> B[Provider-specific verification + adapter]
+ GW[Optional customer Docker gateway: probes] --> B
+ B --> C[Canonical SignalGraph event]
+ C --> D[Forge intake: verify / persist / correlate]
+ D --> Q[Current: synchronous best-effort; durable async processing is planned]
+ Q --> E[Forge KVS / supported storage]
+ Q --> F[Jira / JSM work items]
+ UI[Custom UI in Jira] --> H[Forge resolver: current user]
  H --> F
  H --> I[Confluence]
  H --> J[Teamwork Graph: asUser]
@@ -56,10 +67,10 @@ flowchart TD
 |---|---|---|
 | UI | React, TypeScript, Atlaskit, React Flow | Embedded operations and incident explorer |
 | Runtime | Forge functions, supported Node LTS | Resolvers, intake, policy, integration |
-| Queue | Forge Async Events | Retryable background processing |
-| Persistence | Forge SQL for transactional claims if supported; KVS for config and secret storage | Tenant state, audit, outbox |
+| Processing | Current code: durable inbox acceptance followed by best-effort synchronous processing; retry/reconciliation improvements are planned | Normalize, correlate and route accepted events |
+| Persistence | Forge KVS in current implementation; use transactional/atomic capabilities only after availability is verified | Installation-scoped source, ownership, incident, evidence, approval and audit state |
 | AI | Native Rovo agent + action modules | Investigation and draft recommendations |
-| External | Optional external Signal Gateway and simulator | Collect, normalize and deliver signals; no required external backend |
+| External | Provider-native webhooks where supported; optional self-hosted gateway for probes/adaptation | Deliver actionable alerts only; no required external SignalGraph backend |
 
 ## 4. Repository and domain model
 ```text
@@ -97,7 +108,7 @@ Use installation-scoped storage. Do not accept tenant IDs or actor IDs from exte
 ```json
 {"eventId":"evt-001","source":"uptime","signalType":"application_outage","assetId":"payments-api-prod","environment":"production","status":"open","severity":"critical","summary":"HTTP 503","observedAt":"2026-12-07T07:08:00Z","deduplicationKey":"payments-api-http"}
 ```
-Sign the exact transmitted bytes with HMAC-SHA256 over timestamp, nonce and body; use constant-time comparison, configurable clock skew (initially five minutes), payload limit and replay checks. Validate raw-body handling in Forge; otherwise use a documented canonical serialization agreed with the sender. Keep secrets encrypted and rotate with overlapping keys. Return 202 only after durable acceptance; recover inbox records that were not queued. Return 401 for invalid auth, 400 for invalid schema and 429 for throttling.
+The canonical SignalGraph event is the adapter output, not the original vendor payload. Provider adapters verify each vendor's documented authentication over exact raw request bytes, then map firing/resolved states, stable vendor alert IDs, labels/annotations, service/environment, source links, timestamps and bounded evidence into the canonical event. The existing `X-SG-*` HMAC-SHA256 signature (timestamp + exact body) is the internal gateway-to-Forge transport contract; it is not compatible with all providers. Never disable signature verification to make setup easier. Keep secrets encrypted, scope one credential per source, and rotate/revoke them. Return 202 only after durable acceptance; recover inbox records that were not queued. Return 401 for invalid auth, 400 for invalid schema and 429 for throttling.
 
 Normalize with Zod. Derive fingerprint from source policy, service/asset, environment and signal class; do not blindly trust sender keys. Separate exact retry from distinct observations. Route using explicit mapping > verified catalog > triage queue; never infer ownership from a person's name alone. Record decision trace. Late events must not reopen newer recovered incidents. Retry 429/5xx with bounded backoff and jitter; route permanent errors to dead letter. A scheduled reconciliation job detects stuck operations. Use an external heartbeat monitor for tight intervals rather than assuming Forge schedules provide real-time detection.
 
@@ -253,7 +264,8 @@ Hex values are proposed reference swatches, not authoritative current token valu
 |---|---|
 | Onboarding | Stepper: project -> source -> asset mapping -> test -> ready; show missing permissions |
 | Operations | Header + filters + four KPI tiles + incident table; open investigation |
-| Incident explorer | Jira issue panel; summary, graph, evidence drawer, timeline, Rovo launch and approval queue |
+| Incident quick view | Jira issue panel; compact status, severity, primary service, owner, affected-count summary, and **Open full incident** action |
+| Full incident view | Dedicated Jira app page/route backed by the selected issue key; large status-aware graph, incident summary, downstream impact, evidence, timeline, ownership, task plan, Rovo analysis, and approval controls. Reuse the existing global page or add a dedicated Custom UI page only after validating the supported Forge module/context. |
 | Sources | Source table, last received, health, rotate secret, test event |
 | Asset mapping | Searchable table, owner conflict and unmapped queue, CSV import |
 | Audit | Filterable timeline, operation status, dead-letter replay with confirmation |
@@ -267,12 +279,27 @@ Incident       Service       Severity     Owner       State
 OPS-104        Payments      Critical     Platform    Investigating
 OPS-105        Gateway       High         Unmapped    Needs owner
 -------------------------------------------------------------
-Issue panel: OPS-104   [Investigate with Rovo]
-Summary | Context graph | Evidence | Timeline | Approvals
-Graph: service -- owner -- incident -- release -- runbook
-Evidence drawer: source, timestamp, relationship, access status
+Issue panel: OPS-104  CRITICAL  billing-ingest  owner: Data Platform  3 downstream systems at risk
+[Open full incident] [Investigate with Rovo]
+Full page: status summary + affected-scope metrics + response timeline
+Graph nodes: Meter fleet [STALE: 84/500] -> Ingestion API [HTTP 503] -> Reading store [DELAYED]
+             -> Billing run [BLOCKED: 84 accounts at risk] -> Invoice delivery -> Payments [HEALTHY]
+Click node: latest check/event, status code or domain metric, checked-at time, safe redacted response/evidence, owner/runbook
+Edges: observed event / configured data flow / inferred downstream risk, with source and last verified time
 ```
 Loading: skeletons; empty: explain next action; partial graph: show source unavailable and retry; forbidden: no sensitive metadata; errors: correlation ID and retry; approvals: explicit preview and confirmation. Do not show fake metrics in production. Use accessible table sorting and pagination.
+
+#### Status-aware graph behavior
+
+The dedicated page is the primary investigation surface; the narrow issue panel is only a summary and launch point. Arrange the graph left-to-right along the monitored service/data flow, cluster nodes by layer or business capability, and fit the initial viewport to the entire relevant subgraph. Provide zoom-to-fit, focus on affected path, search, collapse/expand, and a list/table alternative. Never force users to pan a large organization graph to find the failing component.
+
+Every node shows a text-and-icon state, not color alone: **healthy**, **degraded**, **down**, **stale/no recent data**, **impacted (inferred)**, or **unknown**. Include a freshness/checked-at age. Show an HTTP status code only when a real HTTP check produced one (for example `HTTP 503`); for meters show heartbeat/readings freshness and valid-reading count; for billing show run status and records processed/rejected; for payments show processor/settlement outcomes when supplied by an authorized source. Never invent a status code for a business entity.
+
+Keep **event lifecycle** (`open`/`recovered`) separate from **component health**. The current canonical event contract and graph do not implement these node-level health fields yet. A future typed, bounded observation should identify the node/service and source, `observedAt`/`checkedAt`, measurement kind and unit, and only the applicable details—for HTTP, actual `statusCode` and `latencyMs`; for devices, `lastHeartbeatAt`/reading age and valid-reading count; for billing, run state and input/accepted/rejected counts; for payments, authorized aggregate outcome counts. Derive node state from configured thresholds and telemetry freshness, and preserve the raw source event reference. Do not add arbitrary untyped payloads or store full response bodies. A recovered incident does not automatically prove every downstream component is healthy.
+
+Clicking a node opens a details drawer with latest and recent observations, source/provider, check or event timestamp, latency/status code where applicable, bounded and redacted response excerpt or structured domain metrics, linked evidence/runbook, owner, and its upstream/downstream relationships. Do not expose credentials, full raw logs, tenant names, payment details, or unrestricted response bodies. Summarize sensitive customer scope with authorized aggregates and link to the source system for access-controlled detail.
+
+Edges must differentiate **observed signal/flow**, **configured dependency/data-flow mapping**, and **inferred impact**. Record edge provenance, last verified time, direction, and basis. An inferred effect (such as “billing delayed because 84 meter readings are stale”) must be labeled as a hypothesis or risk until validated by a downstream event. Unknown/stale is not the same as down; absence of telemetry must not be presented as proof of failure.
 
 ## 11. Hosting and deployment
 Forge hosts the bundled Custom UI, functions and supported storage; no VPS or separate web frontend is required. The simulator can run locally for development; include an in-app test-event generator so judges do not need your laptop. Optional external collector on a VPS/container is appropriate for private networks or high-frequency telemetry, with TLS, authentication, buffering and documented egress. Forge Remote is required for supported remote invocation patterns, not for a simple external source sending signed webhooks.
@@ -290,25 +317,28 @@ Use Developer Console distribution settings to enable sharing and generate an in
 
 ### 11.1 Explicit hosting boundary — implementation decision
 
-Use a hybrid architecture: Forge is the authoritative application and workflow backend; an external Signal Gateway is the optional telemetry ingestion and integration service. For the hackathon, deploy the gateway on a small VPS using Docker/Dokploy if demonstrating live monitoring or IoT. Keep a direct Forge webhook and in-app simulator working independently so judges can test without the VPS. This is a proposed deployment choice, not a requirement of Forge.
+Use an integrations-first hybrid architecture: Forge is the authoritative Jira application and workflow backend; existing providers send alerts through provider-aware webhook adapters; the current `external/gateway` is an optional customer-run scheduler for basic checks and may later host adapters that cannot send directly. Do not require a SignalGraph VPS or require every customer to run Docker. The in-app simulator and direct supported webhook paths must remain independently useful. The current gateway does not implement the public vendor-webhook API shown in this design section.
 
 | Component | Hosting location | Responsibility |
 |---|---|---|
 | React Custom UI, Atlaskit, context graph | Forge static resources | Embedded Jira experience, configuration, incident explorer |
 | Jira/Confluence UI modules and resolvers | Forge | User-context access, permissions and application operations |
-| Web trigger and async consumers | Forge | Verify signed normalized events, deduplicate, route and retry |
-| Tenant configuration, ownership, incident state, audit and approvals | Forge KVS / SQL | Authoritative installation-scoped application data |
+| Web trigger and processing | Forge | Current code verifies/persists normalized events then processes best-effort synchronously; durable async retries are planned |
+| Tenant configuration, ownership, incident state, audit and approvals | Forge KVS | Current installation-scoped application data; do not imply transactional SQL or a durable outbox |
 | Jira/JSM incident creation and recovery | Forge | Authorized Atlassian API calls and reconciliation |
 | Teamwork Graph enrichment | Forge | Interactive user-context queries; no assumed user identity in webhooks |
 | Rovo agent and actions | Forge / Atlassian-managed Rovo | Evidence retrieval, investigation and proposed actions |
-| Signal Gateway API | External VPS, Docker | Receive vendor webhooks, validate vendor signatures, normalize and forward events |
+| Provider-native webhooks/adapters | Forge integration path or customer-approved bridge | Verify provider-specific signatures, normalize and forward actionable events |
+| Optional monitor gateway | Customer-managed Docker host/edge | Run basic configured probes and deliver SignalGraph-signed events; current code exposes no inbound webhook API |
 | MQTT broker and IoT collector | External VPS or customer edge | Receive device heartbeats and detect missing telemetry; optional for MVP |
 | HTTP uptime probes and scheduled checks | External VPS or customer edge | Check authorized endpoints and generate outage/recovery events |
 | CI/CD and scanner adapters | External VPS or existing vendor systems | Translate deployment and vulnerability findings into normalized events |
 | Delivery buffer | External VPS, persistent PostgreSQL or durable queue | Retry outbound delivery; temporary event storage only |
 | Public landing page and documentation | Optional external static hosting | Marketing and setup instructions; not the embedded application |
 
-### 11.2 Hybrid deployment architecture
+### 11.2 Historical hybrid deployment sketch (not current implementation)
+
+The diagram below is a future-state design sketch, not a description of current code. In particular, SignalGraph does not currently ship an inbound gateway API, MQTT receiver, durable delivery outbox, or Forge async processor. Provider-specific direct integrations are planned; the current Forge intake accepts SignalGraph-normalized events under its own signing contract.
 
 ```mermaid
 flowchart LR
@@ -332,11 +362,11 @@ flowchart LR
   D[Direct source / judge simulator] --> W
 ```
 
-The gateway never owns Jira incident state, executes Rovo actions, or bypasses Forge authorization. Existing monitoring providers may send directly to Forge when their payload and authentication are supported. Private-network probes must run inside the authorized customer network or use approved connectivity; a public VPS cannot automatically reach private services.
+The gateway never owns Jira incident state, executes Rovo actions, or bypasses Forge authorization. Existing providers should send directly only through an implemented provider adapter with verified authentication. Where no direct adapter exists, use a customer-controlled bridge that verifies the vendor request and signs normalized SignalGraph events. Private-network probes must run inside the authorized customer network or use approved connectivity; a public probe cannot automatically reach private services.
 
 ### 11.3 External server deployment specification
 
-Recommended MVP stack: Node.js/TypeScript (Fastify), PostgreSQL delivery outbox, Docker Compose, Dokploy/Traefik TLS. Python/FastAPI is a reasonable alternative but do not maintain two gateway runtimes. Start with one gateway service and a worker (same image, separate command); add Mosquitto only for the IoT demonstration. A starting estimate is 2 vCPU, 4 GB RAM and 40 GB disk, subject to load testing. Use an illustrative hostname such as `gateway.signalgraph.example` until a real domain is selected.
+**Future production gateway design option—not the current implementation:** a durable public vendor-webhook receiver could use Node.js/TypeScript, a persistent queue/outbox, Docker Compose and a customer-chosen host. Do not build PostgreSQL, Dokploy, public inbound API or MQTT as baseline dependencies without customer need and explicit threat/operations review. The current gateway in `external/gateway` is a small Node.js service that reads mounted JSON config, runs scheduled checks and sends outbound signed events; it has no database or inbound listener. Customers can run it as-is for the checks it supports, or wait until its reliability/security hardening gates are complete.
 
 | Service | Exposure | Persistent data |
 |---|---|---|
@@ -349,16 +379,16 @@ Gateway endpoints: `POST /v1/webhooks/:sourceId`, `POST /v1/heartbeat`, `GET /he
 
 ### 11.4 External-to-Forge connection and provisioning
 
-1. An authorized administrator installs SignalGraph and registers a source in the Forge UI.
-2. Generate or retrieve the installation-specific Forge web trigger URL using supported Forge APIs/CLI. Provision a per-source signing secret and configure the external gateway securely with the destination and secret. Never expose secrets in logs or screenshots.
-3. Gateway validates vendor authentication, normalizes the event, persists an outbox record and sends HTTPS POST to the Forge trigger. Sign the exact request bytes plus timestamp using HMAC-SHA256; include source ID, event ID, timestamp and signature headers. Both sides must implement the same canonical signing format.
-4. Forge verifies the signature, timestamp, source registration and replay policy, then durably accepts the event before acknowledging it. Return 202 only after durable acceptance; a duplicate accepted event may return success without repeating side effects.
-5. Gateway retries transient failures with exponential backoff and jitter, honors Retry-After where supplied, and quarantines permanent failures. Preserve the same event ID across retries. Forge owns downstream Jira retries and reconciliation.
+1. An authorized administrator installs SignalGraph. Customer self-service source registration is planned; until that admin UI exists, an operator must provision a dedicated source and key securely.
+2. For a provider-native path, configure its webhook/contact point using the specific SignalGraph integration instructions. For the current probe gateway, configure its Forge intake URL, source ID, key ID and signing secret using protected deployment secrets plus a monitor JSON file.
+3. A provider-specific adapter must verify the vendor signature and map the payload. This adapter is planned, not currently shipped. The optional gateway signs its normalized event using the internal SignalGraph contract and sends HTTPS POST to the Forge trigger. Do not assume vendor signatures and SignalGraph's custom signature are interchangeable.
+4. The current Forge trigger verifies its SignalGraph signature, timestamp, source registration and replay policy, then persists an inbox record before returning 202. That durable acceptance does not mean downstream Jira processing is durably queued or reconciled; processing is currently best-effort synchronous.
+5. The gateway delivery client retries transient failures, but has no durable local spool or dead-letter interface. Preserve event identity across retries. Forge-side durable retries and Jira reconciliation remain release-hardening work.
 6. Forge creates/updates Jira work. The responder opens the embedded UI and obtains permission-filtered Teamwork Graph and Confluence evidence; Rovo investigates and proposes an action. Approved writes execute in Forge with backend authorization.
 
-No Jira API token, Rovo API key, or Atlassian user credentials need to be stored on the gateway for this architecture. The gateway stores only its source credentials, Forge destination and signing credentials. Rotate keys and revoke sources from the Forge configuration. If future Forge Remote invocation is added, validate Forge invocation tokens and follow official remote authentication, egress and data residency requirements; it is not needed for inbound signed webhooks.
+No Jira API token, Rovo API key, or Atlassian user credentials belong in the gateway. It needs only its scoped source credential, Forge destination and probe config. The current app does not yet provide customer-facing source/key rotation; that belongs in the next admin onboarding milestone. If future Forge Remote invocation is added, validate Forge invocation tokens and follow official remote authentication, egress and data residency requirements; it is not needed for inbound signed webhooks.
 
-### 11.5 Deployment order and acceptance tests
+### 11.5 Future deployment order and acceptance tests (not yet completed)
 
 - Deploy Forge development first, install it, configure a test source and prove the direct simulator-to-Jira workflow.
 - Deploy the external gateway in staging, configure its signing credentials, and test one real uptime source plus optional IoT heartbeat.
@@ -367,9 +397,11 @@ No Jira API token, Rovo API key, or Atlassian user credentials need to be stored
 
 External hosting introduces operating costs, privacy obligations and another failure domain. Verify current Forge quotas, web trigger behavior, egress declarations and Marketplace requirements before release. The VPS sizing, hostname, retention and gateway stack are recommendations; no live deployment or cost verification has been performed.
 
-### 11.6 Dockerized external services — implementation contract
+### 11.6 Current gateway and superseded Dockerized service sketch
 
-Keep the external gateway in `external/gateway/` within the monorepo, with its own package.json, lockfile, TypeScript configuration, Dockerfile, compose.yaml, migrations, `.env.example`, and tests. Forge remains independently deployable. Use one Node.js/Fastify image with separate API, delivery worker and monitoring worker entrypoints. Mosquitto is optional; Redis is not required because PostgreSQL provides the durable outbox. Use a private Docker network and named volumes. Only the API is routed through Dokploy's Traefik HTTPS ingress; MQTT, if enabled, uses separately configured authenticated TLS ingress. Never expose PostgreSQL.
+Current gateway implementation: `external/gateway/` is a separate, dependency-light Node.js JavaScript service with its own `package.json`, Dockerfile, `docker-compose.yml`, `.env.example`, JSON monitor example, signer, delivery client, interval runner and monitor modules. It opens no inbound ports and has no database, durable outbox, API or provider-webhook receiver. It does not provide provider-specific vendor adapters. The Forge app remains independently deployable. Do not rewrite this small optional gateway into the future Fastify/PostgreSQL/MQTT architecture unless there is a validated requirement; add durability and provider adapters in focused, testable steps.
+
+The following diagram and directory/Dockerfile examples are retained as a possible future expansion only. They do not describe files or services that currently exist. Use `external/gateway/README.md` for actual setup instructions.
 
 ```mermaid
 flowchart LR
@@ -484,9 +516,9 @@ volumes:
 
 The backend network permits outbound HTTPS for delivery and authorized probes. Apply host/network egress restrictions where practical. Add `.dockerignore` excluding `.env*`, credentials, node_modules and build artifacts. Use a dedicated migration role and least-privilege runtime roles before production; the example shares one database role for local simplicity. Store per-installation signing credentials encrypted with a separately managed key; inject that key only into services that need it. Add optional Mosquitto as a Compose profile with mounted configuration, ACLs, TLS certificates, password file and persistence volume; never enable anonymous access. Do not expose Docker socket to app containers.
 
-### 11.7 Exact external-to-Forge interface
+### 11.7 Current internal gateway-to-Forge interface (vendor adapters planned)
 
-**Provisioning:** Forge administrator creates a source and obtains its installation-specific web trigger URL using the supported Forge web trigger mechanism. Securely provision the URL, source ID, key ID and random 256-bit signing secret into the gateway destination registry. For MVP use manual provisioning, not a public registration endpoint. Bind each source to its installation in Forge storage; never trust a tenant ID supplied by a sender. Separate development, staging and production destinations. Restrict destination URLs to verified Forge endpoints; disable redirects and prevent SSRF. The gateway must not accept arbitrary callback URLs from incoming events.
+**Provisioning:** the current app has no customer-facing source-management page; the demo/diagnostics path can seed a simulator source. For local development, use an operator-managed test source only. Before Marketplace rollout, provide an admin-only source/key create/rotate/revoke flow and bind sources to the installation in Forge storage. Securely provision the Forge URL, source ID, key ID and random signing secret into the optional gateway. Never trust a tenant ID supplied by a sender. Separate development, staging and production destinations. Restrict destination URLs to verified Forge endpoints; disable redirects and prevent SSRF. The gateway must not accept arbitrary callback URLs from incoming events.
 
 **Contract:** POST JSON over HTTPS to the generated Forge URL. Headers: `Content-Type: application/json`, `X-SG-Source`, `X-SG-Event`, `X-SG-Key-Id`, `X-SG-Timestamp` (Unix seconds), `X-SG-Signature` (lowercase hex HMAC-SHA256). Source, event and key IDs must match a restricted identifier format (letters, digits, underscore, hyphen, dot; no newline). Canonical bytes are UTF-8 of `v1\nPOST\n<source>\n<event>\n<keyId>\n<timestamp>\n` followed by the exact UTF-8 JSON body. Verify raw body handling in Forge before release; do not parse and reserialize before verifying. Reject invalid encoding, duplicate headers, oversized payloads and header/body identity mismatches. Use constant-time signature comparison, a five-minute timestamp tolerance and persistent event-ID deduplication. Retries use the same event ID and identical body but a fresh timestamp and signature. Keep replay records at least as long as the maximum retry/replay horizon.
 
@@ -494,7 +526,7 @@ The backend network permits outbound HTTPS for delivery and authorized probes. A
 {"eventId":"evt-482-01","source":"uptime-prod","signalType":"application_outage","assetId":"payments-api-prod","environment":"production","status":"open","severity":"critical","summary":"Payments API returned HTTP 503","observedAt":"2026-12-07T07:08:00Z","deduplicationKey":"payments-api-prod-http"}
 ```
 
-Illustrative Node.js sender (destination and secret come from the protected registry):
+Illustrative sender pseudocode (not the gateway's JavaScript implementation; destination and secret come from protected configuration):
 
 ```ts
 import { createHmac } from 'node:crypto';
@@ -509,10 +541,10 @@ const response = await fetch(forgeUrl, {
     'X-SG-Event':event.eventId, 'X-SG-Key-Id':keyId,
     'X-SG-Timestamp':timestamp, 'X-SG-Signature':signature}, body
 });
-// Worker classifies response and persists the delivery outcome.
+// A future durable sender could classify and persist the delivery outcome.
 ```
 
-Forge receiver: resolve registered source and active key; verify signature and freshness; validate schema; atomically persist an inbox record keyed by source/event ID; enqueue processing or ensure a reconciliation job will enqueue any accepted-but-not-queued records; return JSON acknowledgment only after durable acceptance. Reject reuse of an event ID with a different payload hash. Async consumer independently claims the record and reconciles ambiguous Jira creates before retrying. Acknowledgment means accepted, not Jira issue created.
+Current Forge receiver: resolve registered source and active key; verify signature and freshness; validate schema; persist an inbox record keyed by source/event ID; return acknowledgment after durable acceptance. Reject reuse of an event ID with a different payload hash. Processing after acceptance is best-effort synchronous today. Atomic claims, a durable async consumer, and reconciliation of ambiguous Jira creates are planned reliability work, not current behavior. An acknowledgment means accepted, not that a Jira issue was created.
 
 | HTTP status | Gateway behavior |
 |---|---|
@@ -524,30 +556,21 @@ Forge receiver: resolve registered source and active key; verify signature and f
 | 409 | Quarantine event-ID/payload conflict |
 | 429 / 5xx / timeout | Retry with exponential backoff and jitter; honor Retry-After |
 
-Example acknowledgment: `{"eventId":"evt-482-01","status":"accepted","receiptId":"rcpt-123"}`. Do not return sensitive Jira or graph data in webhook responses. Use PostgreSQL outbox rows with destination ID, event ID, immutable payload, status, attempt count, next attempt, lease expiry and last error. Claim rows with transaction-safe locking (e.g. SKIP LOCKED), release expired leases, retry for a configurable 24-hour horizon, then dead-letter. A crash after Forge acceptance but before local acknowledgment must be safe. Keep delivered records seven days by default; align Forge dedup retention with manual replay policy.
+The exact acknowledgment body must match the deployed handler; do not rely on the illustrative example below as a current API guarantee. A future durable bridge could use PostgreSQL outbox rows with destination ID, event ID, immutable payload, status, attempt count, next attempt, lease expiry and last error. Transaction-safe claims, dead-lettering, retention policy and crash-safe delivery are proposed work; the current gateway has no database or durable outbox.
 
 ### 11.8 Optional Forge-to-external interface
 
 The MVP is push-only: the gateway sends events to Forge, and the Forge UI reads Forge state. No Forge Remote module is required for this direction. Show last accepted event and source silence in Forge without polling the gateway. For a later authenticated gateway-health or probe-management feature, use a Forge resolver with administrator permission checks and a supported Forge Remote endpoint, declare the remote base URL and required permissions in the manifest, and validate Forge Invocation Tokens on the gateway (signature, issuer, audience, expiry and installation binding using official guidance). Do not trust a browser-supplied tenant ID. Do not expose gateway secrets to Custom UI. Use separate least-privilege endpoints such as GET /v1/remote/health and POST /v1/remote/probes; enforce authorized target allowlists. Return minimal operational metadata. Remote invocation and outbound egress declarations must be validated against current Forge documentation before implementing this optional path. Rovo tools should continue to run in Forge and read its permission-filtered evidence, not call unrestricted gateway APIs.
 
-### 11.9 Dokploy release and integration testing
+### 11.9 Current gateway validation status and future release acceptance
 
-Create a separate Compose application per environment, connect the repository and set its build context to external/gateway. Configure secrets, persistent storage, HTTPS domain and backups. Run migrations, deploy, check readiness and worker heartbeats, then provision a Forge test source. Test with `docker compose config`, `docker compose build`, `docker compose up -d` and `docker compose ps` locally before Dokploy deployment. Avoid printing rendered Compose secrets in CI logs. Monitor queue depth, oldest pending delivery, failure counts, worker heartbeat, disk and database health. Use graceful shutdown and bounded worker concurrency. Back up and restore PostgreSQL; rotate signing secrets with overlapping key IDs; redeploy the previous tested image if needed with compatible migrations.
+For the current gateway, copy the example config, inject its source credentials securely and run `docker compose config`, `docker compose build`, `docker compose up -d` and `docker compose logs` on a supported host. Docker runtime/end-to-end validation is still a release gate; the development sandbox used for this review did not have Docker. There is no database or durable queue to back up today. A future durable bridge service would need queue-depth monitoring, persistence, safe upgrades, backup/restore, bounded concurrency and failure/replay operations before being recommended for production.
 
-Acceptance: valid signed event creates one Jira incident; repeated delivery creates no extra incident; tampered body and stale signature fail; two installations cannot access each other's records; stopping Forge delivery leaves events buffered; restoring connectivity drains the queue; recovery updates the correct incident; gateway restart preserves pending events; judge simulator works with gateway offline. Test actual Forge response shape, header handling, request size, queue limits and remote auth before production. Docker and interface examples are implementation scaffolding, not a tested deployment.
+The Forge intake signature, replay, deduplication and simulator paths have been exercised as recorded in `BUILD-PLAN.md` and `README.md`. Gateway unit checks `npm run check` and `npm run test:sign` passed during the documentation review. Docker startup, durable buffering across restart, queued recovery after an outage, and end-to-end gateway-to-live-Forge delivery have **not** been validated. These remain release acceptance tests; do not describe them as completed.
 
 ## 12. Build plan and acceptance
-| Phase | Deliverable / exit criterion |
-|---|---|
-| Days 1–3 | CLI, Jira/JSM, Rovo and actual graph query work on dev site; confirm deadline and scopes |
-| Days 4–8 | Authenticated inbox, queue, event schema, mapping, concurrency-safe deduplication |
-| Days 9–13 | Jira creation, assignment, recovery and reconciliation; test required fields |
-| Days 14–18 | Context explorer, real graph provenance, runbook and deployment evidence |
-| Days 19–22 | Rovo investigation, approval UI and linked remediation |
-| Days 23–26 | Security, accessibility, failure tests, fresh install |
-| Days 27–30 | Demo, documentation, distribution, optional bonuses |
 
-Schedule assumes 30 available days; actual deadline not independently verified. Cut no-code mapping, advanced dashboards, remote agents and MCP first. If graph is blocked, retain a labeled local fallback and reassess bonus eligibility.
+The old day-based schedule was removed as stale. Follow `BUILD-PLAN.md` §§18–19 for the current product direction and test-gated sequence: Forge source/mapping onboarding, provider adapters, reliable event handling, optional gateway validation, and Marketplace readiness. Treat this handbook as architecture/background, not a claim that planned provider connectors or durable queue behavior already exist.
 
 | Test | Expected outcome |
 |---|---|
@@ -566,7 +589,7 @@ Schedule assumes 30 available days; actual deadline not independently verified. 
 Track p50/p95 intake-to-ticket time, owner mapping coverage, duplicate work avoided, time to acknowledgement, evidence completeness and approved action rate. Report measured results with sample size; demo numbers are not production claims.
 
 ## 13. Submission and commercial roadmap
-Category: Apps for Software Teams. Primary bonuses: Rovo and Teamwork Graph. Demonstrate actual agent invocation and actual graph data. Optional MCP and Marketplace listing only if verified. Provide installation link, required products, permissions, seed instructions, test-event button, expected outcomes, troubleshooting and public YouTube video under five minutes. Suggested video: 0:00 problem; 0:25 setup; 0:55 alert and deduplication; 1:40 graph; 2:30 Rovo; 3:25 approval; 4:05 recovery; 4:35 impact and installation.
+Competition submission copy/script is maintained separately in `SUBMISSION.md`. Marketplace publication is a required eventual release goal, but SignalGraph is **not currently ready to upload**. Prepare a Forge listing plus guided in-app setup for existing monitoring tools, with the Docker gateway optional. A submission or listing must not claim provider integrations or production readiness until each has been implemented and tested. Follow the Marketplace release gate in `BUILD-PLAN.md` §§18–19: validate the customer install/onboarding path, first-wave connectors, security and privacy/data-flow disclosures, scope justifications, docs, support contact, applicable terms/DPA, listing assets, and clean-tenant install/upgrade/uninstall. Package readiness does not authorize publication; the owner decides when to submit.
 
 Commercial expansion: vendor adapters, configurable field mapping, maintenance windows, on-call integration, governance and enterprise reporting. Validate pricing with SRE teams before introducing billing. Marketplace readiness requires privacy policy, support, security review, data handling documentation and verified distribution. Name and trademark availability remain unchecked.
 
@@ -591,4 +614,4 @@ Commercial expansion: vendor adapters, configurable field mapping, maintenance w
 - Design tokens: https://atlassian.design/foundations/tokens/design-tokens/
 - Typography: https://atlassian.design/foundations/typography/
 
-Official setup, Jira issues, Rovo modules/bridge, graph query constraints and design references were checked during preparation. Other endpoint details and links are implementation starting points requiring validation. No live Atlassian tenant, credentials or deployed code were available; snippets are illustrative and not executed. Confirm contest deadline, prize stacking, current API schemas/scopes, hosting costs and installation eligibility before release.
+Official setup, Jira issue, Rovo module/bridge, graph-query constraints and design references were checked during preparation. Other endpoint details and links are implementation starting points requiring validation. The repository includes a deployed Forge app and a separate gateway prototype; acceptance results and what was not verified are recorded in `BUILD-PLAN.md` §§18–19, `README.md`, and `external/gateway/README.md`. Snippets labeled illustrative are not executable current code. Confirm current API schemas/scopes, hosting costs and Marketplace eligibility before release.

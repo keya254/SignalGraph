@@ -16,7 +16,9 @@ a single incident while counting distinct observations, and routes it by ownersh
 fallback that never guesses an owner). Responders investigate in a React Flow context graph with
 per-node provenance and Confluence runbook evidence, then approve an immutable, hashed remediation
 that is created and linked in Jira. A native Rovo agent ("SignalGraph Ops Analyst") cites evidence
-and proposes actions — a human always approves. Everything runs on Forge; no external server.
+and proposes actions — a human always approves. Forge is the Jira control plane. Provider-specific
+connectors are a planned direction, not currently shipped; today the app accepts normalized
+SignalGraph-signed events. An optional customer-operated Docker gateway provides basic probes.
 
 ---
 
@@ -39,8 +41,8 @@ Flow (Vite), Atlassian UI Kit, Zod, native `rovo:agent` + `action`.
 ## How to test (judges)
 
 1. Open the demo site → **Apps → SignalGraph** (Operations dashboard).
-2. Click **Send outage event** → an incident appears; **Send 5 duplicate observations** → the same
-   incident's count rises; **Send recovery** → it becomes `recovered`.
+2. For the current demo, click **Send outage event** → an incident appears; **Send 5 duplicate
+   observations** → the same incident's count rises; **Send recovery** → it becomes `recovered`.
 3. Open the incident issue → **SignalGraph Explorer** panel: React Flow context graph
    (service → owner → incident → runbook → release) with provenance and Confluence runbook evidence.
 4. **Propose remediation** → **Approve** → a linked remediation issue is created (replay-safe).
@@ -53,7 +55,7 @@ Flow (Vite), Atlassian UI Kit, Zod, native `rovo:agent` + `action`.
 | Time | Beat | On screen | Say |
 |---|---|---|---|
 | 0:00 | Problem | Dashboard, a noisy signal list | "Ops teams drown in duplicate alerts and lose ownership context. SignalGraph turns signals into accountable work inside Jira." |
-| 0:25 | Setup | Repo + app manifest; Apps → SignalGraph | "It's a Forge app: a signed web trigger, KVS, and a Custom UI explorer — no external server." |
+| 0:25 | Setup | Repo + app manifest; Apps → SignalGraph | "Forge is the Jira control plane. Provider adapters are planned; the optional self-hosted gateway adds basic checks today." |
 | 0:55 | Intake + dedup | Click Send outage, then 5 duplicates | "Signed intake verifies HMAC, rejects replay, and counts distinct observations — one incident, 23 counted, retries never double." |
 | 1:40 | Graph | Open incident → explorer | "The context graph shows service, owner, incident, runbook and release with provenance on every node — facts not guesses." |
 | 2:30 | Rovo | Rovo chat with agent | "The Rovo agent reasons over evidence and cites evidence IDs, and flags what's missing. It never writes." |
@@ -70,3 +72,13 @@ Flow (Vite), Atlassian UI Kit, Zod, native `rovo:agent` + `action`.
   labelled local mapping when unavailable.
 - Remediation is a linked Jira issue for human execution; SignalGraph never performs production
   changes itself.
+- The demo's simulator is implemented; provider-specific connectors and customer self-service
+  source/mapping setup are planned, not yet implemented.
+- The current impact graph is shown in the Jira issue panel with mapped relationships; a full-page
+  graph with live node status/details, the water-utility propagation demo, and configurable
+  multi-team task-distribution rules are planned, not implemented.
+- The Docker gateway is optional and its `security_scan` is basic web hygiene, not breach detection
+  or a full vulnerability scanner. It has not yet passed a Docker runtime/end-to-end validation.
+- Marketplace publication is the required distribution target, but the app is not ready to upload or
+  submit until customer onboarding, first-wave integrations, security/listing assets, and clean-tenant
+  installation/upgrade/uninstall checks pass. The gateway is not a Marketplace prerequisite.
