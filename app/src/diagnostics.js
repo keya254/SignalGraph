@@ -4,6 +4,7 @@ import { getIncidentContext } from './lib/explorer';
 import { approveProposal, createProposal } from './lib/approvals';
 import { simulate } from './lib/simulator';
 import { run as agentRun } from './agents/context';
+import { getGraphConfig, setGraphConfig } from './lib/teamworkGraph';
 
 // Web trigger handler: runs integration probes, a storage self-test, and seeds a
 // 'simulator' source so we can sign test events against the intake trigger.
@@ -99,6 +100,12 @@ export async function trigger(event) {
     }
     if (qp.agent && qp.agent[0]) {
       actionResult = await agentRun({ issueKey: qp.agent[0] });
+    }
+    if (qp.setGraphKey && qp.setGraphKey[0]) {
+      actionResult = await setGraphConfig({ queryKey: qp.setGraphKey[0] });
+    }
+    if (qp.graphconfig) {
+      actionResult = await getGraphConfig();
     }
   } catch (e) {
     actionResult = { error: String(e) };

@@ -12,8 +12,12 @@ function issueKeyFrom(req) {
   );
 }
 
-// Custom UI issue panel: context provides the current issue key.
-resolver.define('getIncidentContext', async (req) => getIncidentContext(issueKeyFrom(req)));
+// Custom UI issue panel: context provides the current issue key and user.
+resolver.define('getIncidentContext', async (req) => {
+  const accountId = req && req.context && req.context.accountId;
+  const userAri = accountId ? `ari:cloud:identity::user/${accountId}` : null;
+  return getIncidentContext(issueKeyFrom(req), { userAri });
+});
 
 // Create an immutable remediation proposal (does not execute anything).
 resolver.define('createProposal', async (req) => {

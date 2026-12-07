@@ -78,6 +78,8 @@ permissions:
     - read:page:confluence
     - read:space:confluence
     - storage:app
+    - read:graph:user:atlassian
+    - read:graph:team:atlassian
 app:
   runtime:
     name: nodejs24.x

@@ -1,4 +1,5 @@
 import * as repo from './repo';
+import { enrichWithGraph } from './teamworkGraph';
 
 function graphNode(id, label, x, y, provenance) {
   return {
@@ -23,15 +24,17 @@ function graphEdge(id, source, target) {
 }
 
 // Builds the Incident Explorer view model for a Jira issue.
-// For now the graph is a clearly-labelled local mapping (Teamwork Graph replaced in G12).
-export async function getIncidentContext(issueKey) {
+// The base graph is a local mapping; when a Teamwork Graph query is configured and a
+// user AR I is supplied, it is enriched with real graph teams (per-node provenance).
+export async function getIncidentContext(issueKey, options = {}) {
+  const userAri = options.userAri || null;
   if (!issueKey) {
-    return { issueKey: null, incident: null, correlation: null, evidence: [], graph: { nodes: [], edges: [] } };
+    return { issueKey: null, incident: null, correlation: null, evidence: [], graph: { nodes: [], edges: [] }, graphStatus: 'no_issue' };
   }
 
   const incident = await repo.getIncident(issueKey);
   if (!incident) {
-    return { issueKey, incident: null, correlation: null, evidence: [], graph: { nodes: [], edges: [] } };
+    return { issueKey, incident: null, correlation: null, evidence: [], graph: { nodes: [], edges: [] }, graphStatus: 'no_incident' };
   }
 
   const correlation = incident.fingerprint ? await repo.getCorrelation(incident.fingerprint) : null;
@@ -62,5 +65,14 @@ export async function getIncidentContext(issueKey) {
     graphEdge('e4', 'incident', 'release'),
   ];
 
-  return { issueKey, incident, correlation: correlation || null, evidence, graph: { nodes, edges } };
+  const enriched = await enrichWithGraph({ nodes, edges }, userAri);
+
+  return {
+    issueKey,
+    incident,
+    correlation: correlation || null,
+    evidence,
+    graph: enriched.graph,
+    graphStatus: enriched.graphStatus,
+  };
 }

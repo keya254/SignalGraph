@@ -52,7 +52,7 @@ export default function App() {
   if (error) return <div style={{ padding: 16, color: palette.danger, fontFamily: 'system-ui' }}>Explorer error: {error}</div>;
   if (!data) return <div style={{ padding: 16, color: palette.subtle, fontFamily: 'system-ui' }}>Loading incident context...</div>;
 
-  const { issueKey, incident, correlation, evidence, graph } = data;
+  const { issueKey, incident, correlation, evidence, graph, graphStatus } = data;
 
   const propose = async () => {
     try {
@@ -98,6 +98,11 @@ export default function App() {
       {incident ? (
         <>
           <Section title="Context graph (provenance per node)">
+            <div style={{ fontSize: 12, color: palette.subtle, marginBottom: 6 }}>
+              {graphStatus === 'ok'
+                ? 'Teamwork Graph: connected (teams enriched as the current user).'
+                : `Teamwork Graph: ${graphStatus || 'unavailable'} — showing labelled local mapping.`}
+            </div>
             <div style={{ height: 380, border: `1px solid ${palette.border}`, borderRadius: 8, background: palette.canvas }}>
               <ReactFlow nodes={graph.nodes} edges={graph.edges} fitView nodesDraggable nodesConnectable={false}>
                 <Background />
