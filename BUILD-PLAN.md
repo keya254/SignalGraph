@@ -245,3 +245,31 @@ Custom UI** (bundled React) to support Atlaskit + React Flow. Scope/permission a
 - **JSM vs plain Jira issues** for incidents — MVP suggests **plain Jira OPS issues** (simpler); JSM request types are a stretch.
 - **Forge SQL**: confirm whether your site has it; if not, commit to KVS-only.
 - **Start with G0 (provision site + scaffold), or run G1 integration go/no-go first?** (G0 is required either way; recommended first.)
+
+---
+
+## 17. Two-part architecture (v2 extension — monitoring + impact)
+
+**Part A — Jira/Forge app (in-product, authoritative):** intake (signed web trigger), correlation/dedup, routing, Jira incident create/assign, Incident Explorer graph (affected services + owner + runbook), approvals, Rovo Ops Analyst, dashboard. Owns incident state and authorization.
+
+**Part B — External monitor gateway (Dockerised, self-hosted):** runs scheduled checks and emits signed SignalGraph events to the Forge intake trigger. No Jira/Rovo credentials; holds only sourceId + signing secret + intake URL. Stateless config (JSON) + small Node service.
+
+### Monitor types (extensible `type` field)
+| Type | What it checks | Emits |
+|---|---|---|
+| `http_health` | HTTP(S) endpoint up/down, status/latency/timeout | `signalType=health_check`, status `open` when down/degraded, `recovered` when back |
+| `dependency_version` | Declared dependency versions vs latest (npm registry) / pinned target | `signalType=dependency_version`, severity based on drift/major bump |
+| `security_scan` | Simple hygiene scan: security headers, TLS/HTTPS, exposed common paths, dependency audit signal | `signalType=security_scan`, severity `high/critical` on findings |
+
+Common event fields: `assetId`, `environment`, `severity`, `summary`, `deduplicationKey`, `status` (open/recovered). Forge side remains the source of truth for correlation, ownership, impact graph, and remediation.
+
+### New gates
+| Gate | Task | Exit test |
+|---|---|---|
+| G17 | `external/gateway` scaffold: Dockerfile + compose + .env.example + config schema | `docker compose config` valid; container boots |
+| G18 | Signed delivery client (same canonical HMAC as Forge intake) + retry/backoff | Unit-sign matches Forge verifier; POST delivers 202 |
+| G19 | `http_health` monitor + scheduler | Down endpoint emits open; recovery emits recovered; dedup collapses repeats |
+| G20 | `dependency_version` monitor | Outdated dep emits version-drift signal with evidence |
+| G21 | `security_scan` monitor (headers/TLS/basic exposure) | Missing headers / HTTP-only / exposed path emits security signal |
+| G22 | Forge-side: accept new signal types, show signal kind + impact graph; asset mapping drives owner tagging | Event -> incident with owner + affected-services graph nodes |
+| G23 | Docs: runbook for gateway, env/secrets, monitor config examples | Fresh user runs gateway with compose and sees incident in Jira |

@@ -90,6 +90,7 @@ const App = () => {
             cells: [
               { key: 'key', content: 'Incident' },
               { key: 'asset', content: 'Service' },
+              { key: 'signal', content: 'Signal' },
               { key: 'state', content: 'State' },
               { key: 'severity', content: 'Severity' },
               { key: 'lastSeen', content: 'Last seen' },
@@ -100,6 +101,7 @@ const App = () => {
             cells: [
               { key: 'key', content: incident.key },
               { key: 'asset', content: incident.assetId || '—' },
+              { key: 'signal', content: incident.signalType || '—' },
               { key: 'state', content: <Lozenge appearance={stateAppearance(incident.state)}>{incident.state}</Lozenge> },
               { key: 'severity', content: incident.severity || '—' },
               { key: 'lastSeen', content: incident.lastSeen || '—' },

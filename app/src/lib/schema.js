@@ -14,6 +14,7 @@ export const EventSchema = z.object({
   summary: z.string().max(2000).optional(),
   observedAt: z.string().optional(),
   deduplicationKey: z.string().max(200).optional(),
+  evidence: z.record(z.string(), z.unknown()).optional(),
 });
 
 export const SourceSchema = z.object({

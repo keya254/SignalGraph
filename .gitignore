@@ -24,3 +24,10 @@ npm-debug.log*
 .DS_Store
 .idea/
 .vscode/
+
+# local scratch
+.env
+
+# external gateway
+external/gateway/node_modules/
+external/gateway/.env

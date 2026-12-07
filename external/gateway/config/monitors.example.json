@@ -1,0 +1,40 @@
+{
+  "monitors": [
+    {
+      "id": "payments-health",
+      "type": "http_health",
+      "assetId": "payments-api-prod",
+      "environment": "production",
+      "url": "https://api.example.com/health",
+      "intervalSeconds": 60,
+      "timeoutMs": 5000,
+      "expectedStatus": 200
+    },
+    {
+      "id": "payments-deps",
+      "type": "dependency_version",
+      "assetId": "payments-api-prod",
+      "environment": "production",
+      "intervalSeconds": 3600,
+      "manifestUrl": "https://raw.githubusercontent.com/org/repo/main/package.json",
+      "packages": {
+        "express": "latest",
+        "lodash": "latest"
+      }
+    },
+    {
+      "id": "payments-security",
+      "type": "security_scan",
+      "assetId": "payments-api-prod",
+      "environment": "production",
+      "url": "https://api.example.com",
+      "intervalSeconds": 3600,
+      "timeoutMs": 5000,
+      "requiredHeaders": [
+        "strict-transport-security",
+        "content-security-policy",
+        "x-content-type-options"
+      ]
+    }
+  ]
+}

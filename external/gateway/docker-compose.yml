@@ -1,0 +1,12 @@
+services:
+  gateway:
+    build: .
+    image: signalgraph-gateway:local
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - SG_CONFIG_PATH=/app/config/monitors.json
+    volumes:
+      - ./config/monitors.json:/app/config/monitors.json:ro
+    # No ports exposed: gateway pushes signed events outbound to Forge intake.

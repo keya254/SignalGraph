@@ -65,6 +65,7 @@ function descriptionAdf(event, triage) {
     `Severity: ${event.severity || 'unspecified'}`,
     triage ? 'Ownership: UNMAPPED — routed to triage (no owner guessed).' : 'Ownership: mapped asset.',
   ];
+  if (event.summary) lines.push(`Summary: ${event.summary}`);
   return {
     type: 'doc',
     version: 1,
@@ -140,6 +141,26 @@ async function ensureRunbookEvidence(incident, asset) {
   }
 }
 
+// Persist monitor-provided evidence (e.g. version drift / security findings) on the
+// incident. Keyed by eventId so distinct observations are recorded once; the latest
+// summary is also mirrored as a stable "latest" record for the incident.
+async function ensureMonitorEvidence(incident, event) {
+  if (!event || !event.evidence) return;
+  try {
+    const base = {
+      kind: event.signalType || 'signal',
+      summary: event.summary || event.signalType || 'Monitor signal',
+      provenance: `monitor:${event.source || 'unknown'}`,
+      observedAt: event.observedAt || new Date().toISOString(),
+      data: event.evidence,
+    };
+    await repo.addEvidence(incident.key, { id: `signal-${event.eventId}`, ...base });
+    await repo.addEvidence(incident.key, { id: `signal-latest-${event.signalType || 'signal'}`, ...base, latestEventId: event.eventId });
+  } catch (e) {
+    console.error('[routing] monitor_evidence_failed', String(e));
+  }
+}
+
 // Ensure a single Jira incident exists for the correlation and keep the local
 // incident record in sync. Returns the incident record.
 export async function routeIncident(event, correlation) {
@@ -155,9 +176,13 @@ export async function routeIncident(event, correlation) {
         lastSeen: correlation.lastSeen || event.observedAt || now,
         occurrenceCount: correlation.occurrenceCount,
         state: correlation.state === 'recovered' ? 'recovered' : existing.state,
+        severity: event.severity || existing.severity,
+        summary: event.summary || existing.summary,
+        signalType: event.signalType || existing.signalType,
       };
       await repo.putIncident(updated);
       await ensureRunbookEvidence(updated, asset);
+      await ensureMonitorEvidence(updated, event);
       return updated;
     }
   }
@@ -198,6 +223,7 @@ export async function routeIncident(event, correlation) {
     state: correlation.state === 'recovered' ? 'recovered' : 'investigating',
     severity: event.severity,
     summary: event.summary || event.signalType,
+    signalType: event.signalType,
     ownerAccountId: (asset && asset.ownerAccountId) || null,
     triage,
     firstSeen: correlation.firstSeen,
@@ -206,5 +232,6 @@ export async function routeIncident(event, correlation) {
   };
   await repo.putIncident(incident);
   await ensureRunbookEvidence(incident, asset);
+  await ensureMonitorEvidence(incident, event);
   return incident;
 }
