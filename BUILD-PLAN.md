@@ -102,6 +102,8 @@ Custom UI** (bundled React) to support Atlaskit + React Flow. Scope/permission a
 | G11 | ✅ done (browser verify pending) | Native `rovo:agent` "SignalGraph Ops Analyst" + `action` `get-incident-context` (`src/agents/context.js`). Deployed + installed (v4.14.0). Verify in Rovo Chat → starter "Investigate MOBL-62". |
 | G14 | ✅ done | Security/edge matrix (doc §12): **10/10 passed** — 202/200/409/401×5/400/413 (sig, replay, conflict, stale, malformed, missing header, unknown source, schema, oversize). |
 | G15 | ✅ (docs) | `README.md` (setup, build, demo, security + acceptance results). Fresh-clone note: run `npm run build:explorer` (build/ git-ignored). |
+| G16 | 🟡 docs ready | `SUBMISSION.md` (Devpost copy, bonus claims, judge steps, <5min video script). Remaining: record video + final Devpost submit. |
+| G12/G13 | ⏸ blocked on deploy | Deploy stuck at "Uploading app" (server-side timeout; lint passes, auth OK). Live app is v4.14.0 (core + Rovo). Graph/admin code can be added and deployed once upload recovers. |
 
 **Deploy note:** `forge deploy` intermittently times out at the CLI's 300s HTTP limit (repeat attempts succeed). Last confirmed live version **v4.14.0** (core + Rovo agent). The dev-only `?agent=` diagnostics hook was committed but may lag on the live app.
 | UI decision | ✅ | Incident Explorer will use **Custom UI + React Flow** (user override of ui-kit-only rule for that module); dashboard stays UI Kit. Deferred to G7. |
