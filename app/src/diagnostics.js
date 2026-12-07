@@ -3,6 +3,7 @@ import { ensureAsset, ensureSource, getIncident, listCorrelations, listIncidents
 import { getIncidentContext } from './lib/explorer';
 import { approveProposal, createProposal } from './lib/approvals';
 import { simulate } from './lib/simulator';
+import { run as agentRun } from './agents/context';
 
 // Web trigger handler: runs integration probes, a storage self-test, and seeds a
 // 'simulator' source so we can sign test events against the intake trigger.
@@ -95,6 +96,9 @@ export async function trigger(event) {
     }
     if (qp.simulate && qp.simulate[0]) {
       actionResult = await simulate(qp.simulate[0]);
+    }
+    if (qp.agent && qp.agent[0]) {
+      actionResult = await agentRun({ issueKey: qp.agent[0] });
     }
   } catch (e) {
     actionResult = { error: String(e) };
