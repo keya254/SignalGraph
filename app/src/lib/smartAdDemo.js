@@ -49,15 +49,62 @@ async function purgeLegacyDemo() {
       repo.listCorrelations().catch(() => []),
     ]);
     const legacyIncidents = (incidents || []).filter(
+      (i) => i && typeof i.assetId === 'string' && i.assetId.startsWith('aquaflow-')
+    );
+    const legacyKeys = new Set(legacyIncidents.map((i) => i.key));
+    // SmartAd incidents filed under a previous demo project key (AQF, then SAD
+    // before SMAD) are RENAMED to the current project preserving numbers
+    // (SAD-4 -> SMAD-4): Jira renames issue keys server-side when the project
+    // key changes, so KVS records are migrated to match instead of recreated.
+    const toMigrate = (incidents || []).filter(
       (i) =>
         i &&
         typeof i.assetId === 'string' &&
-        (i.assetId.startsWith('aquaflow-') ||
-          // SmartAd incidents filed under a previous demo project (e.g. AQF
-          // before the SAD project existed) are re-filed on next seed.
-          (i.assetId.startsWith('smartad-') && i.projectKey && i.projectKey !== SMARTAD_DEMO_PROJECT))
+        i.assetId.startsWith('smartad-') &&
+        i.key &&
+        i.key.includes('-') &&
+        !i.key.startsWith(`${SMARTAD_DEMO_PROJECT}-`) &&
+        i.projectKey !== SMARTAD_DEMO_PROJECT
     );
-    const legacyKeys = new Set(legacyIncidents.map((i) => i.key));
+    for (const incident of toMigrate) {
+      const newKey = `${SMARTAD_DEMO_PROJECT}-${incident.key.slice(incident.key.indexOf('-') + 1)}`;
+      const [tasks, evidence, proposals] = await Promise.all([
+        repo.listTasks(incident.key).catch(() => []),
+        repo.listEvidence(incident.key).catch(() => []),
+        repo.listProposalsForIssue(incident.key).catch(() => []),
+      ]);
+      await repo.putIncident({ ...incident, key: newKey, projectKey: SMARTAD_DEMO_PROJECT });
+      for (const task of tasks || []) {
+        await repo.putTask({ ...task, incidentKey: newKey });
+        await repo.deleteTask(incident.key, task.templateKey).catch(() => {});
+      }
+      for (const ev of evidence || []) {
+        if (ev && ev.id) {
+          await repo.addEvidence(newKey, ev).catch(() => {});
+          await repo.deleteEvidence(incident.key, ev.id).catch(() => {});
+        }
+      }
+      for (const prop of proposals || []) {
+        if (prop && prop.proposalId) await repo.putProposal({ ...prop, issueKey: newKey }).catch(() => {});
+      }
+      for (const corr of correlations || []) {
+        if (corr && corr.incidentKey === incident.key) {
+          await repo.putCorrelation({ ...corr, incidentKey: newKey }).catch(() => {});
+        }
+      }
+      await repo.deleteIncident(incident.key).catch(() => {});
+    }
+    // Sweep: task records may still reference issue keys from a previous
+    // project key (SAD-2) after a project rename (SMAD-2). Rewrite them.
+    for (const incident of incidents || []) {
+      if (!incident || typeof incident.assetId !== 'string' || !incident.assetId.startsWith('smartad-')) continue;
+      const tasks = await repo.listTasks(incident.key).catch(() => []);
+      for (const task of tasks || []) {
+        if (task && typeof task.issueKey === 'string' && task.issueKey.startsWith('SAD-')) {
+          await repo.putTask({ ...task, issueKey: `SMAD-${task.issueKey.slice(4)}` }).catch(() => {});
+        }
+      }
+    }
     for (const asset of assets || []) {
       if (asset && typeof asset.externalId === 'string' && asset.externalId.startsWith('aquaflow-')) {
         await repo.deleteAsset(asset.externalId).catch(() => {});

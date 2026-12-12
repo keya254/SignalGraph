@@ -68,8 +68,8 @@ automatically, and an approval-gated *“confirm to affected advertisers that th
 task is created for Marketing.
 
 Scenarios: 2 screens down, recover both screens, campaign app errors, review backlog, playout
-scheduler errors (+ recovery). Verified live on `one-atlas-fwzl.atlassian.net`: `SAD-1`
-(Kimathi Street, CBD) and `SAD-4` (Mombasa Road) with restore/proof-of-play tasks and pending
+scheduler errors (+ recovery). Verified live on `one-atlas-fwzl.atlassian.net`: `SMAD-1`
+(Kimathi Street, CBD) and `SMAD-4` (Mombasa Road) with restore/proof-of-play tasks and pending
 advertiser-notice approvals; recovery created the all-clear and make-good reconciliation tasks (verified under the previous AQF keys; re-filed under SAD on project switch). Run it
 from **Apps → SignalGraph → Operations → SmartAd Media demo** in the `SAD` project.
 
@@ -122,7 +122,7 @@ mappings, and inferred impact with provenance and last verification. Evidence an
 bounded and redacted; the resolver checks that the signed-in user can view the Jira issue before
 returning data.
 
-Live verification: app v6.19.0 deployed to the development environment; the explorer payload (including
+Live verification: app v6.21.0 deployed to the development environment; the explorer payload (including
 the derived briefing, evidence-based impact assessment and snake-layout graph) was checked live for the
 SmartAd screen incidents via diagnostics, and provider web-trigger endpoints respond correctly. A
 browser pass of the new project-page navigation remains.
@@ -332,8 +332,8 @@ rationale, and an **Approve & create** action for pending tasks. Rules may also 
 all-clear). **Load SmartAd demo rules** seeds the SmartAd scenario rules without overwriting same-id
 operator edits (legacy AquaFlow demo rules are purged on SmartAd seed).
 
-Live verification: SmartAd screen incidents `SAD-1`/`SAD-4` created restore/proof-of-play tasks
-(`SAD-2`/`SAD-3`, `SAD-5`/`SAD-6`) assigned to Ryan Lee (`sad-field-ops`) and Max Taylor
+Live verification: SmartAd screen incidents `SMAD-1`/`SMAD-4` created restore/proof-of-play tasks
+(`SMAD-2`/`SMAD-3`, `SMAD-5`/`SMAD-6`) assigned to Ryan Lee (`sad-field-ops`) and Max Taylor
 (`sad-monitoring`), incidents owned by Kevin Campbell (`sad-field-ops`), advertiser notices pending
 for keya brian (`sad-marketing-comms`)
 and pending all-clear tasks.
@@ -397,7 +397,7 @@ See [`external/gateway/README.md`](external/gateway/README.md). A customer needs
 - Forge KVS is the store; Forge SQL is not assumed.
 - Teamwork Graph requires org-admin scope grants and a persisted query registered in Query
   Builder; when unavailable the explorer shows a clearly-labelled local mapping.
-- The demo site is `https://one-atlas-fwzl.atlassian.net` (`SAD` — SmartAd Media — on the demo site; the old `AQF` project is closed); incidents such as `SAD-1`/`SAD-4` (two dark screens) are seeded by the in-app simulator.
+- The demo site is `https://one-atlas-fwzl.atlassian.net` (`SMAD` — SmartAd Media — on the demo site; the old `AQF` project is closed); incidents such as `SMAD-1`/`SMAD-4` (two dark screens) are seeded by the in-app simulator.
 - Source/secret and service-mapping onboarding is implemented for Jira administrators on the global
   page. Prometheus Alertmanager and Grafana adapters are implemented, unit-tested and deployed; the
   provider endpoints were verified live with a real Alertmanager webhook (`AQF-65`) and a

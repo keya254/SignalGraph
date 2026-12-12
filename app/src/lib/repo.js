@@ -212,6 +212,10 @@ export async function addEvidence(incidentKey, evidence) {
   await addToIndex(key.idxEvidence(incidentKey), evidence.id);
   return put(key.evidence(incidentKey, evidence.id), evidence);
 }
+export async function deleteEvidence(incidentKey, evidenceId) {
+  await removeFromIndex(key.idxEvidence(incidentKey), evidenceId);
+  return kvs.delete(key.evidence(incidentKey, evidenceId));
+}
 export async function listEvidence(incidentKey) {
   const ids = await get(key.idxEvidence(incidentKey), []);
   return Promise.all(ids.map((id) => get(key.evidence(incidentKey, id))));
@@ -238,6 +242,10 @@ export async function putTask(task) {
 }
 export async function getTask(incidentKey, templateKey) {
   return get(key.task(incidentKey, templateKey));
+}
+export async function deleteTask(incidentKey, templateKey) {
+  await removeFromIndex(key.idxTasks(incidentKey), templateKey);
+  return kvs.delete(key.task(incidentKey, templateKey));
 }
 export async function listTasks(incidentKey) {
   const ids = await get(key.idxTasks(incidentKey), []);
