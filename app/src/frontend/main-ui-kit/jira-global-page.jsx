@@ -310,39 +310,62 @@ const Operations = () => {
       <Stack space="space.100">
         <Heading size="small">Demo simulator</Heading>
         <Text>
-          Synthetic demo controls (SmartAd Media, Nairobi screens). These send signed events through the real
-          intake pipeline — they are for evaluation, not the production workflow.
+          Synthetic demo controls (SmartAd Media, Nairobi screens). Each group is sorted by asset: simulate
+          the failure, then resolve it with the matching recovery — every incident type has both. These send
+          signed events through the real intake pipeline; they are for evaluation, not the production workflow.
         </Text>
+        {[
+          {
+            label: 'Screens (monitoring hardware)',
+            buttons: [
+              ['2 screens down (CBD + Airport Rd)', 'smartad-screens-down', 'primary'],
+              ['Recover both screens', 'smartad-screens-down-recovery', 'default'],
+            ],
+          },
+          {
+            label: 'Campaign app',
+            buttons: [
+              ['Campaign app errors', 'smartad-campaign-app-error', 'primary'],
+              ['Recover campaign app', 'smartad-campaign-app-error-recovery', 'default'],
+            ],
+          },
+          {
+            label: 'Campaign review queue',
+            buttons: [
+              ['Review backlog', 'smartad-review-backlog', 'primary'],
+              ['Recover review queue', 'smartad-review-backlog-recovery', 'default'],
+            ],
+          },
+          {
+            label: 'Playout scheduler',
+            buttons: [
+              ['Playout scheduler errors', 'smartad-scheduler-error', 'primary'],
+              ['Recover playout scheduler', 'smartad-scheduler-error-recovery', 'default'],
+            ],
+          },
+          {
+            label: 'Generic API demo',
+            buttons: [
+              ['Send outage event', 'outage', 'primary'],
+              ['Send 5 duplicate observations', 'duplicates', 'default'],
+              ['Send recovery', 'recovery', 'default'],
+            ],
+          },
+        ].map((group) => (
+          <Stack key={group.label} space="space.050">
+            <Text>{group.label}</Text>
+            <Inline space="space.100" shouldWrap>
+              {group.buttons.map(([label, scenario, appearance]) => (
+                <Button key={scenario} appearance={appearance} onClick={() => simulateScenario(scenario)} isDisabled={loading}>
+                  {label}
+                </Button>
+              ))}
+            </Inline>
+          </Stack>
+        ))}
         <Inline space="space.100" shouldWrap>
-          <Button appearance="primary" onClick={() => simulateScenario('smartad-screens-down')} isDisabled={loading}>
-            2 screens down (CBD + Airport Rd)
-          </Button>
-          <Button onClick={() => simulateScenario('smartad-campaign-app-error')} isDisabled={loading}>
-            Campaign app errors
-          </Button>
-          <Button onClick={() => simulateScenario('smartad-review-backlog')} isDisabled={loading}>
-            Review backlog
-          </Button>
-          <Button onClick={() => simulateScenario('smartad-scheduler-error')} isDisabled={loading}>
-            Playout scheduler errors
-          </Button>
-          <Button onClick={() => simulateScenario('smartad-screens-down-recovery')} isDisabled={loading}>
-            Recover both screens
-          </Button>
-          <Button onClick={() => simulateScenario('smartad-campaign-app-error-recovery')} isDisabled={loading}>
-            Recover campaign app
-          </Button>
           <Button onClick={seedDemo} isDisabled={loading}>
             Load demo mappings
-          </Button>
-          <Button onClick={() => simulateScenario('outage')} isDisabled={loading}>
-            Send outage event
-          </Button>
-          <Button onClick={() => simulateScenario('duplicates')} isDisabled={loading}>
-            Send 5 duplicate observations
-          </Button>
-          <Button onClick={() => simulateScenario('recovery')} isDisabled={loading}>
-            Send recovery
           </Button>
           <Button onClick={runDiag} isDisabled={loading}>
             {loading ? 'Running…' : 'Run integration diagnostics'}

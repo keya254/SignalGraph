@@ -59,6 +59,25 @@ export const scheduleTotals = (ads = []) => ({
   clients: [...new Set(ads.map((ad) => ad.client))],
 });
 
+// Evidence counters that must read zero on a recovery event — otherwise a
+// recovered incident's briefing still shows the failure magnitudes.
+export const RECOVERY_COUNTER_KEYS = [
+  'pendingApplications',
+  'oldestApplicationMinutes',
+  'applicationsAwaitingInfo',
+  'failedSubmissionsLastHour',
+  'submissionErrorRatePercent',
+  'screensWithoutNewPlaylist',
+];
+
+export function recoveryCounterPatch(evidence = {}) {
+  const patch = {};
+  for (const key of RECOVERY_COUNTER_KEYS) {
+    if (key in evidence) patch[key] = 0;
+  }
+  return patch;
+}
+
 // Campaign review criteria shown to applicants (approve / deny-with-reason).
 export const REVIEW_CRITERIA = [
   'Creative is 16:9 and at most 15 seconds',

@@ -17,6 +17,8 @@
   main { padding: 20px 28px 40px; display:grid; gap:20px; }
   .controls { display:flex; flex-wrap:wrap; gap:12px; }
   .controls .btn { font-size:16px; padding:14px 20px; font-weight:600; }
+  .group { margin-bottom:16px; }
+  .group h3 { font-size:13px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin:0 0 8px; }
   .btn.danger { border-color: var(--red); color: #ffb3ab; }
   .btn.ok { border-color: var(--green); color: #a9f5d2; }
   .btn.warn { border-color: var(--amber); color: #ffe1a3; }
@@ -38,7 +40,7 @@
 <header>
   <div>
     <h1>📺 SmartAd Screens → SignalGraph</h1>
-    <div class="sub">Demo control room: take screens down, watch SignalGraph detect, explain, assign and verify the fix. 20 screens · Nairobi</div>
+    <div class="sub">Demo control room: simulate failures and resolve them — screens, campaign app, review queue, playout scheduler. SignalGraph detects, explains, assigns and verifies the fix. 20 screens · Nairobi</div>
   </div>
   <div class="links">
     <a class="btn" href="https://one-atlas-fwzl.atlassian.net/jira/software/projects/SMAD/issues/" target="_blank" rel="noopener">SMAD project board ↗</a>
@@ -48,19 +50,43 @@
 </header>
 <main>
   <section>
-    <h2>Simulate</h2>
+    <h2>Simulate — sorted by asset; every failure has its resolve</h2>
+    <div class="group">
+      <h3>Screens (monitoring hardware)</h3>
+      <div class="controls">
+        <button class="btn danger" data-sim="smartad-screens-down">🔴 Take 2 screens down (CBD + Airport Rd)</button>
+        <button class="btn ok" data-sim="smartad-screens-down-recovery">🟢 Resolve: restore both screens (heartbeat + proof-of-play)</button>
+      </div>
+    </div>
+    <div class="group">
+      <h3>Campaign app</h3>
+      <div class="controls">
+        <button class="btn danger" data-sim="smartad-campaign-app-error">🔴 Campaign app errors (submissions/payments down)</button>
+        <button class="btn ok" data-sim="smartad-campaign-app-error-recovery">🟢 Resolve: campaign app recovered</button>
+      </div>
+    </div>
+    <div class="group">
+      <h3>Campaign review queue</h3>
+      <div class="controls">
+        <button class="btn warn" data-sim="smartad-review-backlog">⚠️ Review backlog (SLA breach)</button>
+        <button class="btn ok" data-sim="smartad-review-backlog-recovery">🟢 Resolve: review queue cleared</button>
+      </div>
+    </div>
+    <div class="group">
+      <h3>Playout scheduler</h3>
+      <div class="controls">
+        <button class="btn warn" data-sim="smartad-scheduler-error">⚠️ Playout scheduler errors</button>
+        <button class="btn ok" data-sim="smartad-scheduler-error-recovery">🟢 Resolve: scheduler recovered</button>
+      </div>
+    </div>
     <div class="controls">
-      <button class="btn danger" data-sim="smartad-screens-down">🔴 Take 2 screens down (CBD + Airport Rd)</button>
-      <button class="btn ok" data-sim="smartad-screens-down-recovery">🟢 Restore both screens (heartbeat + proof-of-play)</button>
-      <button class="btn warn" data-sim="smartad-campaign-app-error">⚠️ Campaign app errors</button>
-      <button class="btn warn" data-sim="smartad-review-backlog">⚠️ Review backlog</button>
       <button class="btn" id="refresh">↻ Refresh status</button>
     </div>
-    <p class="muted">Buttons send signed demo events through the real SignalGraph intake (Forge diagnostics simulator). Each screen down creates/updates its own incident, assigns Field Operations, and lists that screen’s affected advertisers in the incident description + SignalGraph workspace.</p>
+    <p class="muted">Buttons send signed demo events through the real SignalGraph intake (Forge diagnostics simulator). Each failure creates/updates its own incident per asset; use the matching green Resolve button to send the recovery signal that clears just that incident. Incident cards below are sorted: active first, then highest severity, then most recent.</p>
   </section>
 
   <section>
-    <h2>Live incidents (auto-refreshes)</h2>
+    <h2>Live incidents (auto-refreshes, sorted)</h2>
     <div id="cards" class="cards"><div class="card muted">Loading…</div></div>
   </section>
 
@@ -88,7 +114,15 @@
     try {
       const res = await fetch(BASE, { cache: "no-store" });
       const data = await res.json();
-      const incidents = (data.incidents || []).slice(0, 12);
+      const sevRank = (s) => ({ critical: 0, highest: 0, high: 1, medium: 2, low: 3 }[String(s || "").toLowerCase()] ?? 4);
+      const incidents = (data.incidents || []).slice().sort((a, b) => {
+        const ar = a.state === "recovered" ? 1 : 0;
+        const br = b.state === "recovered" ? 1 : 0;
+        if (ar !== br) return ar - br;
+        const sr = sevRank(a.severity) - sevRank(b.severity);
+        if (sr) return sr;
+        return String(b.lastSeen || "").localeCompare(String(a.lastSeen || ""));
+      }).slice(0, 12);
       if (!incidents.length) {
         cardsEl.innerHTML = '<div class="card muted">No incidents yet — press “Take 2 screens down”.</div>';
         return;

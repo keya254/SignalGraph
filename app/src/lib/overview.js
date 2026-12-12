@@ -1,5 +1,4 @@
 import * as repo from './repo';
-import { getIncidentContext } from './explorer';
 import {
   deriveBusinessImpact,
   deriveFleetHealth,
@@ -10,6 +9,9 @@ import {
   incidentCategory,
 } from './dashboardView.mjs';
 import { deriveDemoScope } from './demoScope.mjs';
+import { deriveBriefing } from './briefing.mjs';
+import { deriveServiceHealth, latestObservation } from './nodeHealth.mjs';
+import { assessServices } from './impactAssessment.mjs';
 
 // Pre-digested overview for the SignalGraph project-page landing view and the
 // global Operations page: for each active incident — what happened, what's
@@ -20,6 +22,65 @@ import { deriveDemoScope } from './demoScope.mjs';
 // `canView` (optional async predicate on issue key) restricts every incident
 // that feeds the payload — cards, fleet status and reports alike — so a user
 // never sees aggregates computed from issues they cannot open.
+//
+// Performance: cards are enriched with a LIGHT path (KVS reads + pure
+// derivations only). The full incident context (`explorer.getIncidentContext`)
+// additionally builds the React Flow graph and queries Teamwork Graph per
+// incident — measured at ~10s per incident live, which made the landing page
+// take ~12s for 3 incidents. The overview needs only the briefing, which
+// `deriveBriefing` can compute from a minimal stub graph (service + runbook +
+// impact nodes) built from the asset mapping and evidence-based assessments.
+// The full workspace still uses the complete context.
+
+const isStaleRecoveryTask = (task, incident) =>
+  task.status === 'pending-approval' &&
+  (task.recoveryOnly === true || task.templateKey === 'advertiser-all-clear') &&
+  incident.state !== 'recovered';
+
+async function loadBundle(incident) {
+  const [evidence, tasksRaw, asset, correlation] = await Promise.all([
+    repo.listEvidence(incident.key).catch(() => []),
+    repo.listTasks(incident.key).catch(() => []),
+    incident.assetId ? repo.getAsset(incident.assetId).catch(() => null) : null,
+    incident.fingerprint ? repo.getCorrelation(incident.fingerprint).catch(() => null) : null,
+  ]);
+  const demoScope = deriveDemoScope(
+    (evidence || [])
+      .filter((item) => item && item.data)
+      .map((item) => ({ data: item.data, observedAt: item.observedAt || item.fetchedAt || null }))
+  );
+  const tasks = (tasksRaw || []).filter((task) => !isStaleRecoveryTask(task, incident));
+  return { evidence: evidence || [], tasksRaw: tasksRaw || [], tasks, asset: asset || null, correlation: correlation || null, demoScope };
+}
+
+function stubGraph({ incident, asset, derived, assessments }) {
+  const nodes = [
+    {
+      id: 'service',
+      data: {
+        label: `Service (affected): ${incident.assetId || ''}\n${derived.health} · SignalGraph intake event`,
+        meta: {
+          health: derived.health,
+          observedStatus: derived.observedStatus ?? null,
+          observationSummary: derived.observationSummary || null,
+          teamRef: (asset && asset.teamRef) || null,
+          runbookPageId: (asset && asset.runbookPageId) || null,
+        },
+      },
+    },
+  ];
+  if (asset && asset.runbookPageId) {
+    nodes.push({ id: 'runbook', data: { label: `Runbook: page ${asset.runbookPageId}\nx · Confluence`, meta: { runbookPageId: asset.runbookPageId } } });
+  }
+  (assessments || []).forEach((a, i) => {
+    const prefix = a.status === 'affected' ? 'Affected' : a.status === 'working' ? 'Working' : 'No signal';
+    nodes.push({
+      id: `impact-${i}`,
+      data: { label: `${prefix}: ${a.externalId}${a.teamRef ? ` (${a.teamRef})` : ''}\nx · y`, meta: { teamRef: a.teamRef || null } },
+    });
+  });
+  return { nodes, edges: [] };
+}
 
 export async function getOverview(options = {}) {
   const canView = typeof options.canView === 'function' ? options.canView : null;
@@ -41,17 +102,38 @@ export async function getOverview(options = {}) {
   const activeRaw = incidents.filter((i) => i.state && i.state !== 'recovered');
   const recoveredRaw = incidents.filter((i) => i.state === 'recovered');
 
+  // One light bundle per active incident, reused for cards AND aggregates
+  // (previously evidence/tasks were read twice, plus a full graph context).
+  const bundles = new Map();
+  await Promise.all(
+    activeRaw.map(async (incident) => {
+      bundles.set(incident.key, await loadBundle(incident));
+    })
+  );
+
   const enrich = async (incident) => {
-    const ctx = await getIncidentContext(incident.key).catch(() => null);
-    const briefing = (ctx && ctx.briefing) || {};
-    const tasks = ((ctx && ctx.tasks) || []).filter(
-      (task) =>
-        !(
-          task.status === 'pending-approval' &&
-          (task.recoveryOnly === true || task.templateKey === 'advertiser-all-clear') &&
-          incident.state !== 'recovered'
-        )
+    const bundle = bundles.get(incident.key) || { tasks: [], demoScope: null, asset: null, correlation: null, evidence: [] };
+    const { asset, correlation, demoScope, tasks } = bundle;
+    const derived = deriveServiceHealth(latestObservation(bundle.evidence), Date.now());
+    const impactedIds = ((asset && asset.impactedServices) || [])
+      .map((svc) => (typeof svc === 'string' ? svc : svc && svc.externalId))
+      .filter(Boolean);
+    const impactedAssets = await Promise.all(
+      impactedIds.map((externalId) => repo.getAsset(externalId).catch(() => null))
     );
+    const assessments = assessServices({
+      incident,
+      impactedAssets: impactedIds.map((externalId, i) => ({ externalId, ...(impactedAssets[i] || {}) })),
+      incidents,
+    });
+    const briefing = deriveBriefing({
+      incident,
+      correlation,
+      tasks: bundle.tasksRaw,
+      demoScope,
+      graph: stubGraph({ incident, asset, derived, assessments }),
+      impactAssessments: assessments,
+    });
     const taskProgress = {
       created: tasks.filter((t) => t.status === 'created').length,
       pendingApproval: tasks.filter((t) => t.status === 'pending-approval').length,
@@ -106,37 +188,15 @@ export async function getOverview(options = {}) {
   ]);
 
   const fleet = deriveFleetHealth(assets, incidents);
-  // KPI aggregates cover ALL active incidents (not only the enriched top 6):
-  // ad schedules are derived straight from recorded evidence and task counts
-  // straight from task records, so totals stay exact without enriching every
-  // incident's full graph context.
-  const impactInputs = await Promise.all(
-    activeRaw.map(async (incident) => {
-      const ev = await repo.listEvidence(incident.key).catch(() => []);
-      const scope = deriveDemoScope(
-        (ev || [])
-          .filter((item) => item && item.data)
-          .map((item) => ({ data: item.data, observedAt: item.observedAt || item.fetchedAt || null }))
-      );
-      return { affected: { adSchedule: (scope && scope.adSchedule) || [] } };
+  // KPI aggregates cover ALL active incidents (not only the enriched top 6),
+  // from the same bundles — totals stay exact with no extra reads.
+  const businessImpact = deriveBusinessImpact(
+    activeRaw.map((incident) => {
+      const b = bundles.get(incident.key);
+      return { affected: { adSchedule: (b && b.demoScope && b.demoScope.adSchedule) || [] } };
     })
   );
-  const businessImpact = deriveBusinessImpact(impactInputs);
-  const allActiveTasks = (
-    await Promise.all(
-      activeRaw.map(async (incident) => {
-        const rows = await repo.listTasks(incident.key).catch(() => []);
-        return (rows || []).filter(
-          (task) =>
-            !(
-              task.status === 'pending-approval' &&
-              (task.recoveryOnly === true || task.templateKey === 'advertiser-all-clear') &&
-              incident.state !== 'recovered'
-            )
-        );
-      })
-    )
-  ).flat();
+  const allActiveTasks = activeRaw.flatMap((incident) => (bundles.get(incident.key) || {}).tasks || []);
   // Reports need occurrence counts on the raw records; briefing carries them
   // per enriched incident, so merge those in for the duplicate-suppression metric.
   const occurrenceByKey = Object.fromEntries(activeEnriched.map((i) => [i.key, i.occurrenceCount]));

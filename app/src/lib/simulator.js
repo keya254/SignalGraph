@@ -8,6 +8,7 @@ import {
   DOWN_SCREENS,
   REVIEW_CRITERIA,
   PLAYOUT_SCHEDULER,
+  recoveryCounterPatch,
   scheduleTotals,
   screenById,
 } from './smartAdData.mjs';
@@ -183,6 +184,7 @@ export async function simulate(scenario = 'outage') {
           summary: isRecovery ? `Recovered: ${spec.summary}` : spec.summary,
           evidence: {
             ...spec.evidence,
+            ...(isRecovery ? recoveryCounterPatch(spec.evidence) : {}),
             scenario: isRecovery ? `${baseName}-recovery` : baseName,
             health: isRecovery ? 'healthy' : spec.evidence.health || 'degraded',
           },

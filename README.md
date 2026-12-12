@@ -288,7 +288,10 @@ attestation that clears it. The global page's **Settings** tab walks through con
 existing monitoring (Alertmanager/Grafana), IoT/screen hardware (forwarded signed events or the
 optional gateway), app/API events, and the Jira Automation verification rule. A standalone demo
 control page lives at `demo/smartad-simulator.html` (open the file in a browser to drive the SmartAd
-screens-down/restore scenarios on a projector screen).
+scenarios on a projector screen: screens down/restore, campaign-app errors/recovery, review-queue
+backlog/clearance and playout-scheduler errors/recovery — grouped by asset, with the live incident
+cards sorted active-first, then severity, then most recent). The same grouped simulator lives at the
+bottom of the global page's Overview tab.
 
 ### Admin onboarding (customer path)
 

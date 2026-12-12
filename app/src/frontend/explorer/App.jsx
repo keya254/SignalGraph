@@ -1,5 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import ReactFlow, { Background, Controls, MiniMap, ReactFlowProvider, useReactFlow } from 'reactflow';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invoke, router, view } from '@forge/bridge';
 
 // Atlassian design tokens (SignalGraph design system): primary #1868DB,
@@ -20,6 +19,15 @@ const palette = {
 };
 
 const ISSUE_KEY_RE = /^[A-Z][A-Z0-9_]+-\d+$/;
+
+// React Flow is the largest dependency; load its chunk only when a graph is
+// actually displayed so the overview/panel first paint stays fast.
+const GraphCanvas = lazy(() => import('./GraphCanvas'));
+const graphFallback = (height) => (
+  <div style={{ height, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#626F86', fontSize: 13 }}>
+    Loading graph…
+  </div>
+);
 
 const HEALTH_COLORS = {
   healthy: palette.success,
@@ -150,46 +158,6 @@ const boundedJson = (value) => {
     return '—';
   }
 };
-
-function GraphCanvas({ nodes, edges, height, onNodeClick, showFit = true }) {
-  return (
-    <div style={{ position: 'relative', height, width: '100%', minHeight: 0, border: `1px solid ${palette.border}`, borderRadius: 8, background: palette.canvas, overflow: 'hidden' }}>
-      <ReactFlowProvider>
-        <GraphInner nodes={nodes} edges={edges} onNodeClick={onNodeClick} showFit={showFit} />
-      </ReactFlowProvider>
-    </div>
-  );
-}
-
-function GraphInner({ nodes, edges, onNodeClick, showFit }) {
-  const flow = useReactFlow();
-  return (
-    <>
-      {showFit ? (
-        <div style={{ position: 'absolute', top: 8, right: 8, zIndex: 5 }}>
-          <button style={button(false)} onClick={() => flow.fitView({ padding: 0.2 })}>
-            Fit to view
-          </button>
-        </div>
-      ) : null}
-      <ReactFlow
-        nodes={nodes}
-        edges={edges}
-        fitView
-        fitViewOptions={{ padding: 0.2, minZoom: 0.2, maxZoom: 1.2 }}
-        minZoom={0.2}
-        maxZoom={1.6}
-        nodesDraggable
-        nodesConnectable={false}
-        onNodeClick={(event, node) => onNodeClick && onNodeClick(node)}
-      >
-        <Background />
-        <Controls />
-        <MiniMap pannable zoomable />
-      </ReactFlow>
-    </>
-  );
-}
 
 function Legend() {
   const item = (color, label) => (
@@ -1448,7 +1416,9 @@ export default function App() {
   const workspaceBody = showList ? (
     <NodeTable nodes={nodes} edges={edges} onSelect={setSelected} />
   ) : (
-    <GraphCanvas nodes={nodes} edges={edges} height={560} onNodeClick={setSelected} />
+    <Suspense fallback={graphFallback(560)}>
+      <GraphCanvas nodes={nodes} edges={edges} height={560} onNodeClick={setSelected} />
+    </Suspense>
   );
 
   if (!isPanel) {
@@ -1610,7 +1580,9 @@ export default function App() {
             {showList ? (
               <NodeTable nodes={nodes} edges={edges} onSelect={setSelected} />
             ) : (
-              <GraphCanvas nodes={nodes} edges={edges} height={320} onNodeClick={setSelected} showFit={false} />
+              <Suspense fallback={graphFallback(320)}>
+                <GraphCanvas nodes={nodes} edges={edges} height={320} onNodeClick={setSelected} showFit={false} />
+              </Suspense>
             )}
           </Section>
           <div id="sg-tasks" style={{ scrollMarginTop: 12 }}>
