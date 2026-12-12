@@ -5,7 +5,7 @@ import { getRoutingConfig } from './routingConfig';
 import { resolveRouteFromRules } from './routingRules.mjs';
 import { distributeTasks } from './taskDistribution';
 import { addWatchers, resolveAssignment } from './assignments';
-import { syncIssueStatusForIncidentState } from './jiraIssues';
+import { reopenDoneLinkedTasks, syncIssueStatusForIncidentState } from './jiraIssues';
 
 // Short, Jira-safe label derived from a fingerprint (used as a reconciliation marker
 // so a lost create response cannot produce a duplicate incident).
@@ -344,6 +344,12 @@ export async function routeIncident(event, correlation) {
       await syncIssueStatusForIncidentState(updated.key, updated.state).catch((e) =>
         console.error('[routing] status_sync_failed', String(e))
       );
+      if (updated.state === 'investigating' && existing.state === 'recovered') {
+        await reopenDoneLinkedTasks(
+          updated.key,
+          `Recovered incident reported a new outage for ${updated.assetId} — monitoring is signalling again.`
+        ).catch((e) => console.error('[routing] task_reopen_failed', String(e)));
+      }
       if (ruleChanged) {
         await repo
           .addAudit({

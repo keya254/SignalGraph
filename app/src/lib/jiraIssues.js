@@ -1,4 +1,5 @@
 import api, { route } from '@forge/api';
+import * as repo from './repo';
 
 async function readJson(res) {
   const text = await res.text();
@@ -139,4 +140,30 @@ export async function syncIssueStatusForIncidentState(issueKey, incidentState) {
     return { action: ok ? 'reopened' : 'transition-failed', toStatus: target.to && target.to.name };
   }
   return { action: 'in-sync', status: current.name };
+}
+
+// Reopen any linked tasks currently sitting in Done (used when monitoring
+// reopens an incident or verification rejects a premature Done).
+export async function reopenDoneLinkedTasks(incidentKey, reason) {
+  const reopened = [];
+  const tasks = await repo.listTasks(incidentKey).catch(() => []);
+  for (const task of tasks || []) {
+    if (!task || !task.issueKey) continue;
+    const status = await getIssueStatus(task.issueKey).catch(() => null);
+    if (!status || status.category !== 'done') continue;
+    const sync = await syncIssueStatusForIncidentState(task.issueKey, 'investigating').catch(() => null);
+    if (sync && sync.action === 'reopened') {
+      await addComment(
+        task.issueKey,
+        `Reopened by SignalGraph verification of ${incidentKey}: ${reason} This task was marked done, but monitoring has not confirmed recovery yet — please re-check it.`
+      ).catch(() => {});
+      await repo.putTask({
+        ...task,
+        reopenCount: (Number(task.reopenCount) || 0) + 1,
+        lastReopenedAt: new Date().toISOString(),
+      }).catch(() => {});
+      reopened.push(task.issueKey);
+    }
+  }
+  return reopened;
 }

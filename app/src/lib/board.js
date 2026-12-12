@@ -36,13 +36,17 @@ export async function getBoard() {
           templateKey: task.templateKey || null,
           role: task.role || null,
           assigneeDisplayName: task.assigneeDisplayName || null,
+          proposalId: task.proposalId || null,
+          incidentState: incident.state || null,
           teamRef: task.role || incident.teamRef || null,
         })),
       ];
       const withStatus = await Promise.all(
         entries.map(async (entry) => {
           if (!entry.issueKey) {
-            return { ...entry, column: entry.state === 'pending-approval' ? 'inprogress' : 'todo', statusName: entry.state === 'pending-approval' ? 'Needs approval' : 'To Do' };
+            // Pending-approval tasks have no Jira issue yet — they live in the
+            // awaiting-approval strip, not in a board column.
+            return { ...entry, column: 'approval', statusName: 'Needs approval' };
           }
           const status = await getIssueStatus(entry.issueKey).catch(() => null);
           const column = !status || status.category === 'new' ? 'todo' : status.category === 'done' ? 'done' : 'inprogress';
@@ -60,8 +64,24 @@ export async function getBoard() {
     done: all.filter((c) => c.column === 'done'),
   };
   const activeIncidents = incidents.filter((i) => i.state && i.state !== 'recovered');
+  const awaitingApprovals = all
+    // Recovery-only tasks from a previous episode must not resurface while the screen is down again.
+    .filter((c) => c.column === 'approval' && !(c.templateKey === 'advertiser-all-clear' && c.incidentState !== 'recovered'))
+    .map((c) => ({
+      parentKey: c.parentKey,
+      title: c.title,
+      role: c.role || null,
+      assigneeDisplayName: c.assigneeDisplayName || null,
+      proposalId: c.proposalId || null,
+      templateKey: c.templateKey || null,
+    }));
   return {
-    columns,
+    columns: {
+      todo: columns.todo,
+      inprogress: columns.inprogress,
+      done: columns.done,
+    },
+    awaitingApprovals,
     summary: {
       activeIncidents: activeIncidents.map((i) => ({
         key: i.key,
