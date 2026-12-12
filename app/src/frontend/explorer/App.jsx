@@ -912,7 +912,7 @@ function TaskPlan({ tasks, onApprove }) {
 }
 
 
-function OverviewView({ notify }) {
+function OverviewView({ notify, onOpenIncident }) {
   const [overview, setOverview] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -934,6 +934,14 @@ function OverviewView({ notify }) {
   }, []);
 
   const openIncident = (keyName) => {
+    // Internal navigation first: this view already runs inside the
+    // signalgraph-incident-page module, so router.navigate to the same
+    // module is a no-op in Forge (clicking View incident did nothing).
+    // When the parent App provides onOpenIncident, switch views in place.
+    if (onOpenIncident) {
+      onOpenIncident(keyName);
+      return;
+    }
     const projectKey = String(keyName).split('-')[0];
     router
       .navigate({ target: 'module', moduleKey: 'signalgraph-incident-page', projectKey, path: `/incident/${keyName}` })
@@ -1129,6 +1137,50 @@ export default function App() {
   const [banner, setBanner] = useState(null);
   const notify = (text, kind = 'info', issueKey) => setBanner({ text, kind, issueKey: issueKey || null });
 
+  const loadIncidentContext = useCallback(async (key) => {
+    if (!key) return null;
+    setError(null);
+    setData(null);
+    setSelected(null);
+    setWsTab('overview');
+    setSearch('');
+    setLoadingStage(`loading ${key} context…`);
+    try {
+      const result = await withTimeout(invoke('getIncidentContext', { issueKey: key }), 25000, '__timeout__');
+      if (result === '__timeout__') {
+        setError(`Timed out after 25s loading ${key}. The app backend may be busy — please retry.`);
+        return null;
+      }
+      setData(result);
+      return result;
+    } catch (e) {
+      setError(`Failed to load ${key}: ${String(e)}`);
+      return null;
+    }
+  }, []);
+
+  // Overview -> incident navigation inside this module. router.navigate to
+  // the same project-page module does not switch views (the iframe app is
+  // already mounted and its startup effect runs once), so the overview
+  // cards switch state in place instead.
+  const openIncidentInternal = useCallback(
+    (key) => {
+      setIssueKey(key);
+      setMode('workspace');
+      loadIncidentContext(key);
+    },
+    [loadIncidentContext]
+  );
+
+  const backToOverview = useCallback(() => {
+    setMode('overview');
+    setData(null);
+    setIssueKey(null);
+    setError(null);
+    setSelected(null);
+    setWsTab('overview');
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -1162,21 +1214,8 @@ export default function App() {
         return;
       }
       setLoadingStage(`loading ${key} context…`);
-      try {
-        const result = await withTimeout(
-          invoke('getIncidentContext', { issueKey: key }),
-          25000,
-          '__timeout__'
-        );
-        if (cancelled) return;
-        if (result === '__timeout__') {
-          setError(`Timed out after 25s loading ${key}. The app backend may be busy — please retry.`);
-          return;
-        }
-        setData(result);
-      } catch (e) {
-        if (!cancelled) setError(`Failed to load ${key}: ${String(e)}`);
-      }
+      await loadIncidentContext(key);
+      if (cancelled) return;
     })();
     return () => {
       cancelled = true;
@@ -1210,7 +1249,16 @@ export default function App() {
     );
   }
   if (error) {
-    return <div style={{ padding: 16, color: palette.danger, fontFamily: 'system-ui' }}>{error}</div>;
+    return (
+      <div style={{ padding: 16, color: palette.danger, fontFamily: 'system-ui' }}>
+        {error}
+        {mode === 'workspace' ? (
+          <div style={{ marginTop: 12 }}>
+            <button style={button(false)} onClick={backToOverview}>← All incidents</button>
+          </div>
+        ) : null}
+      </div>
+    );
   }
   if (mode === 'overview') {
     return (
@@ -1220,7 +1268,7 @@ export default function App() {
             <ActionBanner banner={banner} onDismiss={() => setBanner(null)} />
           </div>
         ) : null}
-        <OverviewView notify={notify} />
+        <OverviewView notify={notify} onOpenIncident={openIncidentInternal} />
       </div>
     );
   }
@@ -1231,6 +1279,9 @@ export default function App() {
     return (
       <div style={{ padding: 16, color: palette.danger, fontFamily: 'system-ui' }}>
         You do not have permission to view {issueKey} or its SignalGraph evidence.
+        <div style={{ marginTop: 12 }}>
+          <button style={button(false)} onClick={backToOverview}>← All incidents</button>
+        </div>
       </div>
     );
   }
@@ -1336,6 +1387,7 @@ export default function App() {
           {incident && incident.severity ? (
             <span style={chip(`${incident.severity} priority`, palette.danger)}>{incident.severity} priority</span>
           ) : null}
+          <button style={button(false)} onClick={backToOverview}>← All incidents</button>
           <button style={button(false)} onClick={backToIssue}>Back to Jira issue</button>
         </span>
       </div>
