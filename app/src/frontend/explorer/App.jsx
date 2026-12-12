@@ -495,61 +495,150 @@ function IncidentSummary({ data }) {
   );
 }
 
-function Approvals({ issueKey, proposal, setProposal, actionMsg, setActionMsg }) {
+function Approvals({ issueKey, proposal, setProposal, onNotify, onExecuted }) {
+  const [busy, setBusy] = useState(null); // 'propose' | 'approve' | null
+
   const propose = async () => {
+    setBusy('propose');
     try {
       const p = await invoke('createProposal', {
         issueKey,
         proposalPayload: { summary: `Remediation for ${issueKey}` },
       });
       setProposal(p);
-      setActionMsg(`Proposal ${p.proposalId} created (pending approval).`);
+      onNotify(
+        `Step 1 done: proposal created (pending). Now click “Approve & create linked remediation” — it expires ${fmtDate(p.expiresAt)}. Nothing has been created in Jira yet.`,
+        'info'
+      );
     } catch (e) {
-      setActionMsg(`Error: ${e}`);
+      onNotify(`Could not create the proposal: ${e}`, 'error');
+    } finally {
+      setBusy(null);
     }
   };
 
   const approve = async () => {
-    if (!proposal) return;
+    if (!proposal || busy) return;
+    setBusy('approve');
     try {
       const r = await invoke('approveProposal', { proposalId: proposal.proposalId });
       if (r.ok) {
-        setActionMsg(`Created linked remediation ${r.remediationIssueKey}${r.alreadyExecuted ? ' (already executed)' : ''}.`);
-        setProposal({ ...proposal, status: 'executed' });
+        const key = r.remediationIssueKey;
+        setProposal({ ...proposal, status: 'executed', remediationIssueKey: key });
+        onNotify(
+          key
+            ? `Created linked remediation ${key} (linked to ${issueKey}). Open it from the button below — a human still needs to do the remediation work itself.`
+            : 'Proposal approved and executed.',
+          'success',
+          key
+        );
+        if (onExecuted) await onExecuted();
+      } else if (r.error === 'expired') {
+        setProposal({ ...proposal, status: 'expired' });
+        onNotify('This proposal expired (15-minute window). Click “Propose remediation” again, then approve promptly.', 'error');
       } else {
-        setActionMsg(`Approve failed: ${r.error}`);
+        onNotify(`Approve failed: ${r.error}. Nothing was created — check the proposal state and try again.`, 'error');
       }
     } catch (e) {
-      setActionMsg(`Error: ${e}`);
+      onNotify(`Approve failed: ${e}`, 'error');
+    } finally {
+      setBusy(null);
     }
   };
 
-  const executed = proposal && proposal.status === 'executed';
-  const expired = proposal && proposal.status === 'expired';
-  const approveDisabled = !proposal || executed || expired;
+  const now = Date.now();
+  const locallyExpired =
+    proposal && proposal.status === 'pending' && proposal.expiresAt && now > Date.parse(proposal.expiresAt);
+  const effectiveStatus = !proposal ? null : locallyExpired ? 'expired' : proposal.status;
+  const executed = effectiveStatus === 'executed';
+  const expired = effectiveStatus === 'expired';
+  const pending = effectiveStatus === 'pending';
+
   return (
     <div>
-      {proposal ? (
-        <div style={{ fontSize: 13, display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-          <span>
-            Proposal <code>{proposal.proposalId}</code>
-          </span>
-          <span style={chip(proposal.status, executed ? palette.success : expired ? palette.danger : palette.warning)}>
-            {executed ? 'approved & executed' : proposal.status}
-          </span>
+      {!proposal ? (
+        <div style={{ fontSize: 13, color: palette.subtle, lineHeight: 1.5 }}>
+          <strong style={{ color: palette.text }}>Two steps:</strong> (1) propose a remediation, then (2) approve it.
+          Nothing is created in Jira until you approve, and a proposal expires after 15 minutes.
         </div>
       ) : (
-        <div style={{ fontSize: 13, color: palette.subtle }}>No remediation proposal yet. Propose one and a human approves it before anything is created in Jira.</div>
+        <div style={{ fontSize: 13, display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+          <span>Proposal <code>{proposal.proposalId}</code></span>
+          <span style={chip(effectiveStatus, executed ? palette.success : expired ? palette.danger : palette.warning)}>
+            {executed ? 'approved & executed' : expired ? 'expired' : 'pending approval'}
+          </span>
+          {pending && proposal.expiresAt ? (
+            <span style={{ color: palette.subtle, fontSize: 12 }}>expires {fmtDate(proposal.expiresAt)}</span>
+          ) : null}
+        </div>
       )}
-      <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
-        <button style={button(false)} onClick={propose} disabled={proposal && proposal.status === 'pending'}>
-          Propose remediation
+
+      <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+        <button
+          style={button(!pending)}
+          onClick={propose}
+          disabled={busy !== null || pending}
+          title={pending ? 'A proposal is already pending — approve it or let it expire' : 'Step 1: create an immutable remediation proposal'}
+        >
+          {busy === 'propose' ? 'Proposing…' : executed || expired ? 'Propose a new remediation' : '1 · Propose remediation'}
         </button>
-        <button style={button(true)} onClick={approve} disabled={approveDisabled}>
-          {executed ? 'Remediation created ✓' : expired ? 'Proposal expired — propose a new one' : 'Approve & create linked remediation'}
+        <button
+          style={button(pending)}
+          onClick={approve}
+          disabled={busy !== null || !pending}
+          title={pending ? 'Step 2: execute — creates a linked Jira remediation issue' : 'Create a proposal first (step 1)'}
+        >
+          {busy === 'approve'
+            ? 'Creating remediation…'
+            : executed
+              ? 'Remediation created ✓'
+              : expired
+                ? 'Proposal expired'
+                : '2 · Approve & create linked remediation'}
         </button>
       </div>
-      {actionMsg ? <div style={{ fontSize: 12, color: palette.subtle, marginTop: 6 }}>{actionMsg}</div> : null}
+
+      {!proposal ? (
+        <div style={{ fontSize: 12, color: palette.subtle, marginTop: 6 }}>The Approve button activates once a proposal exists.</div>
+      ) : null}
+      {executed && proposal.remediationIssueKey ? (
+        <div style={{ marginTop: 8 }}>
+          <button style={button(false)} onClick={() => router.open({ target: 'issue', issueKey: proposal.remediationIssueKey })}>
+            Open {proposal.remediationIssueKey}
+          </button>
+        </div>
+      ) : null}
+      {expired ? (
+        <div style={{ fontSize: 12, color: palette.danger, marginTop: 6 }}>This proposal expired without creating anything. Propose a new one above.</div>
+      ) : null}
+    </div>
+  );
+}
+
+function ActionBanner({ banner, onDismiss }) {
+  if (!banner) return null;
+  const colors = {
+    success: { border: palette.success, bg: '#E6FCF3', fg: palette.success },
+    error: { border: palette.danger, bg: '#FFECEA', fg: palette.danger },
+    info: { border: palette.brand, bg: '#E9F2FF', fg: palette.brand },
+  }[banner.kind] || { border: palette.border, bg: palette.sunken, fg: palette.text };
+  return (
+    <div
+      role="status"
+      style={{
+        display: 'flex', gap: 10, alignItems: 'flex-start',
+        border: `1px solid ${colors.border}`, background: colors.bg, borderRadius: 8,
+        padding: '10px 12px', fontSize: 13, lineHeight: 1.45,
+      }}
+    >
+      <span aria-hidden>{banner.kind === 'success' ? '✅' : banner.kind === 'error' ? '⛔' : 'ℹ️'}</span>
+      <span style={{ flex: 1, minWidth: 0 }}>{banner.text}</span>
+      {banner.issueKey ? (
+        <button style={{ ...button(false), flex: '0 0 auto' }} onClick={() => router.open({ target: 'issue', issueKey: banner.issueKey })}>
+          Open {banner.issueKey}
+        </button>
+      ) : null}
+      <button style={{ ...button(false), flex: '0 0 auto', padding: '2px 8px' }} onClick={onDismiss} aria-label="Dismiss">×</button>
     </div>
   );
 }
@@ -694,7 +783,8 @@ export default function App() {
   const [showList, setShowList] = useState(false);
   const [search, setSearch] = useState('');
   const [proposal, setProposal] = useState(null);
-  const [actionMsg, setActionMsg] = useState(null);
+  const [banner, setBanner] = useState(null);
+  const notify = (text, kind = 'info', issueKey) => setBanner({ text, kind, issueKey: issueKey || null });
 
   useEffect(() => {
     let cancelled = false;
@@ -734,6 +824,13 @@ export default function App() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    const fromServer = data && data.proposals && data.proposals.find((p) => p.status === 'pending') || (data && data.proposals && data.proposals[0]);
+    if (fromServer) {
+      setProposal((prev) => (!prev || prev.proposalId === fromServer.proposalId ? fromServer : prev));
+    }
+  }, [data]);
 
   const nodes = useMemo(() => {
     const raw = (data && data.graph && data.graph.nodes) || [];
@@ -777,14 +874,14 @@ export default function App() {
         path: `/incident/${issueKey}`,
       });
     } catch (e) {
-      setActionMsg(`Could not open the full incident page: ${e}`);
+      notify(`Could not open the full incident page: ${e}`, 'error');
     }
   };
   const backToIssue = async () => {
     try {
       await router.open({ target: 'issue', issueKey });
     } catch (e) {
-      setActionMsg(`Could not open the Jira issue: ${e}`);
+      notify(`Could not open the Jira issue: ${e}`, 'error');
     }
   };
 
@@ -793,7 +890,7 @@ export default function App() {
     try {
       setData(await invoke('getIncidentContext', { issueKey }));
     } catch (e) {
-      setActionMsg(`Reload failed: ${e}`);
+      notify(`Reload failed: ${e}`, 'error');
     }
   };
 
@@ -801,13 +898,13 @@ export default function App() {
     try {
       const r = await invoke('approveProposal', { proposalId: task.proposalId });
       if (r.ok) {
-        setActionMsg(`Created ${r.taskIssueKey || r.remediationIssueKey}.`);
+        notify(`Created ${r.taskIssueKey || r.remediationIssueKey} for “${task.summary}”.`, 'success', r.taskIssueKey || r.remediationIssueKey);
         await reload();
       } else {
-        setActionMsg(`Approve failed: ${r.error}`);
+        notify(`Approve failed: ${r.error}. Nothing was created for “${task.summary}”.`, 'error');
       }
     } catch (e) {
-      setActionMsg(`Error: ${e}`);
+      notify(`Approve failed: ${e}`, 'error');
     }
   };
 
@@ -878,6 +975,11 @@ export default function App() {
     return (
       <div style={{ minHeight: '100vh', fontFamily: 'system-ui, sans-serif', color: palette.text, background: palette.sunken }}>
         {header}
+        {banner ? (
+          <div style={{ padding: '12px 16px 0' }}>
+            <ActionBanner banner={banner} onDismiss={() => setBanner(null)} />
+          </div>
+        ) : null}
         <div style={{ padding: '12px 16px 0' }}>
           <Briefing briefing={data.briefing} demo={data.demo} />
         </div>
@@ -914,8 +1016,8 @@ export default function App() {
                 issueKey={issueKey}
                 proposal={proposal}
                 setProposal={setProposal}
-                actionMsg={actionMsg}
-                setActionMsg={setActionMsg}
+                onNotify={notify}
+                onExecuted={reload}
               />
             </Section>
           </aside>
@@ -928,6 +1030,11 @@ export default function App() {
   return (
     <div style={{ fontFamily: 'system-ui, sans-serif', color: palette.text, padding: 16 }}>
       {header}
+      {banner ? (
+        <div style={{ marginTop: 12 }}>
+          <ActionBanner banner={banner} onDismiss={() => setBanner(null)} />
+        </div>
+      ) : null}
       {incident ? (
         <>
           <div style={{ marginTop: 12 }}>
@@ -954,8 +1061,8 @@ export default function App() {
               issueKey={issueKey}
               proposal={proposal}
               setProposal={setProposal}
-              actionMsg={actionMsg}
-              setActionMsg={setActionMsg}
+              onNotify={notify}
+              onExecuted={reload}
             />
           </Section>
           <DetailsDrawer node={selected} observations={observations} onClose={() => setSelected(null)} />

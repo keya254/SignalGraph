@@ -360,6 +360,24 @@ export async function getIncidentContext(issueKey, options = {}) {
     String(a.templateKey).localeCompare(String(b.templateKey))
   );
   const demoScope = deriveDemoScope(observations);
+  // Remediation proposals for this issue (newest first), so a pending proposal
+  // survives a page refresh instead of the Approve button silently disabling.
+  // Approval-gated follow-up task proposals are excluded — those ride on tasks.
+  const proposals = ((await repo.listProposalsForIssue(issueKey).catch(() => [])) || [])
+    .filter((p) => p && p.actionType === 'create-remediation' && !(p.payload && p.payload.taskKey))
+    .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
+    .slice(0, 5)
+    .map((p) => ({
+      proposalId: p.proposalId,
+      status: p.status,
+      issueKey: p.issueKey,
+      actionType: p.actionType,
+      createdAt: p.createdAt || null,
+      expiresAt: p.expiresAt || null,
+      executedAt: p.executedAt || null,
+      remediationIssueKey: p.remediationIssueKey || null,
+      summary: (p.payload && p.payload.summary) || null,
+    }));
 
   return {
     issueKey,
@@ -368,6 +386,7 @@ export async function getIncidentContext(issueKey, options = {}) {
     evidence,
     observations,
     tasks,
+    proposals,
     demo: Boolean((asset && asset.demo) || (incident && incident.demo)),
     demoScope,
     briefing: deriveBriefing({ incident, correlation, tasks, demoScope, graph: enriched.graph, impactAssessments: assessments }),

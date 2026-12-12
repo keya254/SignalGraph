@@ -211,7 +211,13 @@ export async function listEvidence(incidentKey) {
 
 // ---- Proposals -------------------------------------------------------------
 export async function putProposal(proposal) {
+  if (proposal.issueKey) await addToIndex(key.idxProposals(proposal.issueKey), proposal.proposalId);
   return put(key.proposal(proposal.proposalId), proposal);
+}
+export async function listProposalsForIssue(issueKey) {
+  const ids = await get(key.idxProposals(issueKey), []);
+  const rows = await Promise.all(ids.map((id) => get(key.proposal(id))));
+  return rows.filter(Boolean);
 }
 export async function getProposal(proposalId) {
   return get(key.proposal(proposalId));

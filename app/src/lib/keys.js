@@ -18,6 +18,7 @@ export const key = {
   idxCorrelations: 'idx:correlations',
   idxIncidents: 'idx:incidents',
   idxEvidence: (incidentKey) => `idx:evidence:${incidentKey}`,
+  idxProposals: (incidentKey) => `idx:proposals:${incidentKey}`,
   idxTasks: (incidentKey) => `idx:tasks:${incidentKey}`,
   idxAudit: 'idx:audit',
 
