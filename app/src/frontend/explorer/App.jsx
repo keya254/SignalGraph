@@ -1062,7 +1062,7 @@ function OverviewView({ notify }) {
                   <div key={inc.key} style={{ ...card, borderRadius: 8, padding: 14 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <span style={{ fontSize: 12, color: palette.subtle }}>{inc.key} · {inc.category || 'Service'} · {inc.assetId || ''}</span>
-                      {priority ? <span style={{ marginLeft: 'auto' }}>{chip(priority, priorityColor)}</span> : null}
+                      {priority ? <span style={{ marginLeft: 'auto' }}><span style={chip(priority, priorityColor)}>{priority}</span></span> : null}
                     </div>
                     <div style={{ fontSize: 15, fontWeight: 700, lineHeight: 1.35, marginTop: 4 }}>{inc.headline}</div>
                     <div style={{ fontSize: 13, color: palette.subtle, marginTop: 2 }}>{impactText}</div>
@@ -1071,7 +1071,7 @@ function OverviewView({ notify }) {
                         {owner.name ? initials(owner.name) : '?'}
                       </span>
                       <span style={{ fontSize: 13 }}>{owner.name || owner.teamRef || 'No owner mapped — triage'}</span>
-                      <span style={{ marginLeft: 'auto' }}>{chip(inc.state === 'open' ? 'Investigating' : inc.state || 'Investigating', palette.brand)}</span>
+                      <span style={{ marginLeft: 'auto' }}><span style={chip(inc.state === 'open' ? 'Investigating' : inc.state || 'Investigating', palette.brand)}>{inc.state === 'open' ? 'Investigating' : inc.state || 'Investigating'}</span></span>
                     </div>
                     {progress.total > 0 ? (
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 8 }}>
