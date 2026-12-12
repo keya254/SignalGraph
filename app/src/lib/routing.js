@@ -5,6 +5,7 @@ import { getRoutingConfig } from './routingConfig';
 import { resolveRouteFromRules } from './routingRules.mjs';
 import { distributeTasks } from './taskDistribution';
 import { addWatchers, resolveAssignment } from './assignments';
+import { syncIssueStatusForIncidentState } from './jiraIssues';
 
 // Short, Jira-safe label derived from a fingerprint (used as a reconciliation marker
 // so a lost create response cannot produce a duplicate incident).
@@ -61,57 +62,98 @@ async function findExistingIncidentKey(projectKey, label) {
   return issues[0] ? issues[0].key : null;
 }
 
+const FORGE_APP_ID = 'cfc29081-e319-4da1-9121-0c2ea0db69bf';
+// Forge environment ID for the installation serving this link. Set the
+// SG_FORGE_ENV_ID Forge variable per environment for production installs;
+// the development environment ID is the demo fallback.
+const FORGE_ENV_ID = process.env.SG_FORGE_ENV_ID || 'dd6802cc-f855-4b56-a55e-81b3153d4f9d';
+
+function workspacePathFor(projectKey) {
+  if (!projectKey) return null;
+  return `/jira/software/projects/${projectKey}/apps/${FORGE_APP_ID}/${FORGE_ENV_ID}/incident/INCIDENT_KEY`;
+}
+
+const adfText = (text, marks) => ({ type: 'text', text: String(text), ...(marks ? { marks } : {}) });
+const adfPara = (content) => ({ type: 'paragraph', content: Array.isArray(content) ? content : [adfText(content)] });
+const adfHeading = (text) => ({ type: 'heading', attrs: { level: 3 }, content: [adfText(text)] });
+const adfBullet = (text) => ({ type: 'listItem', content: [adfPara(text)] });
+const adfBullets = (items) => ({ type: 'bulletList', content: items.map(adfBullet) });
+
+// Pre-digested incident description: a responder opening this Jira issue gets
+// what happened, what's affected, who owns it and the next steps right here —
+// the SignalGraph workspace (linked first) is for the graph/evidence depth.
 function descriptionAdf(event, triage, asset, resolved) {
-  const lines = [
-    `Service: ${event.assetId}`,
-    `Environment: ${event.environment}`,
-    `Signal: ${event.signalType} (${event.status})`,
-    `Severity: ${event.severity || 'unspecified'}`,
-    triage ? 'Ownership: UNMAPPED — routed to triage (no owner guessed).' : 'Ownership: mapped asset/rule.',
-  ];
   const evidence = (event && event.evidence) || {};
-  if (Array.isArray(evidence.adSchedule) && evidence.adSchedule.length) {
-    lines.push('');
-    lines.push(`Ads scheduled on this service today (${evidence.playsConfirmedToday ?? 0} confirmed played):`);
-    for (const ad of evidence.adSchedule.slice(0, 8)) {
-      lines.push(`- ${ad.campaign || 'Campaign'} (${ad.client || 'unknown client'}): ${ad.playsBookedToday ?? '?'} plays booked${ad.valueKES != null ? `, KES ${Number(ad.valueKES).toLocaleString()} booked value` : ''}${ad.window ? `, window ${ad.window}` : ''}`);
-    }
-    lines.push('Notify these advertisers (see follow-up tasks).');
-  }
-  if (evidence.pendingApplications != null) {
-    lines.push(`Campaign applications waiting review: ${evidence.pendingApplications}${evidence.oldestApplicationMinutes != null ? ` (oldest waiting ${evidence.oldestApplicationMinutes} minutes)` : ''}`);
-  }
-  if (asset && asset.teamRef) lines.push(`Team: ${asset.teamRef}`);
-  if (asset && asset.criticality) lines.push(`Criticality: ${asset.criticality}`);
-  if (resolved && resolved.ruleId) lines.push(`Routing rule: ${resolved.ruleId} (${resolved.rationale})`);
-  if (resolved && resolved.slaMinutes) lines.push(`Response SLA: ${resolved.slaMinutes} minutes`);
-  if (event.summary) lines.push(`Summary: ${event.summary}`);
-  const appId = 'cfc29081-e319-4da1-9121-0c2ea0db69bf';
   const projectKey = (resolved && resolved.projectKey) || (asset && asset.projectKey) || '';
-  // Relative to the site origin (description renders on the same site): the
-  // full-page SignalGraph workspace for this incident. Issue panels sit at the
-  // bottom of the issue view, so this link at the top is the reliable path in.
-  const workspacePath = projectKey ? `/jira/software/projects/${projectKey}/apps/${appId}/incident/INCIDENT_KEY` : null;
-  return {
-    type: 'doc',
-    version: 1,
-    content: [
-      {
-        type: 'paragraph',
-        content: [
-          { type: 'text', text: 'SignalGraph briefing (what happened · affected ads/clients · start-here steps): ', marks: [{ type: 'strong' }] },
-          ...(workspacePath
-            ? [{ type: 'text', text: 'Open the full SignalGraph incident workspace', marks: [{ type: 'link', attrs: { href: workspacePath } }] }]
-            : [{ type: 'text', text: 'open the SignalGraph tab at the top of this project' }]),
-          { type: 'text', text: ' — or scroll to the SignalGraph Explorer panel on this issue.' },
-        ],
-      },
-      {
-        type: 'paragraph',
-        content: [{ type: 'text', text: lines.join('\n') }],
-      },
-    ],
-  };
+  const workspacePath = workspacePathFor(projectKey);
+  const content = [];
+
+  content.push(
+    adfPara([
+      adfText('SignalGraph briefing (what happened · affected items · start-here steps): ', [{ type: 'strong' }]),
+      ...(workspacePath
+        ? [adfText('Open the full SignalGraph incident workspace', [{ type: 'link', attrs: { href: workspacePath } }])]
+        : [adfText('open the SignalGraph tab at the top of this project')]),
+      adfText(' — or scroll to the SignalGraph Explorer panel on this issue.'),
+    ])
+  );
+
+  content.push(adfHeading('What happened'));
+  const whatLines = [
+    event.summary || `${event.assetId} reported ${event.signalType}`,
+    `Service: ${event.assetId}${evidence.screenLocation ? ` (${evidence.screenLocation})` : ''} · Environment: ${event.environment || 'production'}`,
+    `Signal: ${event.signalType} (${event.status}) · Severity: ${event.severity || 'unspecified'} · First seen: ${event.observedAt || 'see workspace'}`,
+  ];
+  if (evidence.expectedPlaysToday != null) {
+    whatLines.push(
+      `Proof-of-play today: ${evidence.playsConfirmedToday ?? 0} confirmed of ${evidence.expectedPlaysToday} expected plays`
+    );
+  }
+  content.push(adfPara(whatLines.join('\n')));
+
+  content.push(adfHeading("What's affected"));
+  if (Array.isArray(evidence.adSchedule) && evidence.adSchedule.length) {
+    const items = evidence.adSchedule.slice(0, 8).map(
+      (ad) =>
+        `${ad.campaign || 'Campaign'} (${ad.client || 'unknown client'}): ${ad.playsBookedToday ?? '?'} plays booked today` +
+        `${ad.valueKES != null ? `, KES ${Number(ad.valueKES).toLocaleString()} booked value` : ''}` +
+        `${ad.window ? `, window ${ad.window}` : ''} — not playing while this screen is dark`
+    );
+    items.push('Notify these advertisers — the approval-gated follow-up task below prepares the message.');
+    content.push(adfBullets(items));
+  } else if (evidence.pendingApplications != null) {
+    content.push(
+      adfPara(
+        `Campaign applications waiting review: ${evidence.pendingApplications} (oldest waiting ${evidence.oldestApplicationMinutes ?? '?'} minutes). Screens keep playing the current playlist; submissions/review intake is what is affected.`
+      )
+    );
+  } else {
+    content.push(adfPara('No quantified downstream impact in this signal. Per-service impact is assessed in the SignalGraph workspace from each service\'s own signal.'));
+  }
+
+  content.push(adfHeading('Who owns this'));
+  const ownerBits = [
+    triage
+      ? 'UNMAPPED — routed to triage (no owner guessed). An admin must map this service to a team/owner.'
+      : 'Ownership: mapped asset/rule.',
+  ];
+  if (resolved && resolved.assigneeDisplayName) ownerBits.push(`Assigned to: ${resolved.assigneeDisplayName}`);
+  if (asset && asset.teamRef) ownerBits.push(`Team: ${asset.teamRef}`);
+  if (resolved && resolved.assigneeGroup) ownerBits.push(`Assignee group: ${resolved.assigneeGroup}`);
+  if (resolved && resolved.ruleId) ownerBits.push(`Routing rule: ${resolved.ruleId} (${resolved.rationale})`);
+  if (resolved && resolved.slaMinutes) ownerBits.push(`Response SLA: ${resolved.slaMinutes} minutes`);
+  content.push(adfPara(ownerBits.join('\n')));
+
+  content.push(adfHeading('Next steps'));
+  content.push(
+    adfBullets([
+      'Follow the linked follow-up tasks on this issue (linked work items) — technical tasks are auto-assigned to the owning team.',
+      asset && asset.runbookPageId ? `Runbook: Confluence page ${asset.runbookPageId} (attached as evidence in SignalGraph).` : 'No runbook configured for this service.',
+      'How this clears: SignalGraph verifies against monitoring. When the recovery signal arrives this issue is cleared automatically. If you mark Done before monitoring confirms recovery, SignalGraph reopens it. Communication tasks are cleared by approving them once sent (human-attested).',
+    ])
+  );
+
+  return { type: 'doc', version: 1, content };
 }
 
 async function createIncidentIssue({ projectKey, issueTypeId, summary, description, label }) {
@@ -299,6 +341,9 @@ export async function routeIncident(event, correlation) {
       await ensureRunbookEvidence(updated, effectiveAsset, resolved.runbookPageId);
       await ensureMonitorEvidence(updated, event);
       await distributeTasks(updated, resolved);
+      await syncIssueStatusForIncidentState(updated.key, updated.state).catch((e) =>
+        console.error('[routing] status_sync_failed', String(e))
+      );
       if (ruleChanged) {
         await repo
           .addAudit({
@@ -336,7 +381,7 @@ export async function routeIncident(event, correlation) {
       projectKey,
       issueTypeId,
       summary,
-      description: descriptionAdf(event, triage, effectiveAsset, resolved),
+      description: descriptionAdf(event, triage, effectiveAsset, { ...resolved, projectKey, assigneeDisplayName: assignment.assignee && assignment.assignee.displayName }),
       label,
     });
     await setIssueMarker(issueKey, {
@@ -393,6 +438,9 @@ export async function routeIncident(event, correlation) {
   await ensureRunbookEvidence(incident, effectiveAsset, resolved.runbookPageId);
   await ensureMonitorEvidence(incident, event);
   await distributeTasks(incident, resolved);
+  await syncIssueStatusForIncidentState(incident.key, incident.state).catch((e) =>
+    console.error('[routing] status_sync_failed', String(e))
+  );
   await repo
     .addAudit({
       operationId: `route-${incident.key}-${Date.now()}`,

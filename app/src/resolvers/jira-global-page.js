@@ -64,6 +64,11 @@ resolver.define('getAdminData', async () => {
   return { isAdmin: true, sources, mappings, intake, processing };
 });
 
+resolver.define('getIntakeInfo', async () => {
+  if (!(await currentUserCanAdminister())) return { error: 'Administrator required.' };
+  return getIntakeInfo();
+});
+
 resolver.define('createSource', async (req) => {
   await requireAdmin();
   return createSource(payload(req), actor(req));

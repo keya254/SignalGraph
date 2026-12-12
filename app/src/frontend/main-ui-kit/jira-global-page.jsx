@@ -643,6 +643,73 @@ const Admin = () => {
 const ruleError = (e) =>
   /forbidden/.test(String(e)) ? 'Administrator required to view or edit routing rules.' : String((e && e.message) || e);
 
+
+const ConnectGuide = () => {
+  const [info, setInfo] = useState(null);
+  useEffect(() => {
+    invoke('getIntakeInfo')
+      .then(setInfo)
+      .catch(() => setInfo({ error: 'Could not load connection URLs (admin required).' }));
+  }, []);
+  const verificationUrl = info && info.verification && info.verification.url;
+  const intakeUrl = info && info.url;
+  return (
+    <Stack space="space.300">
+      <Heading size="medium">Connect SignalGraph to your tools</Heading>
+      <Text>
+        SignalGraph keeps monitoring in the background: alerts arrive as signed events, are deduplicated
+        and correlated into one Jira incident per service, routed to the owning team, and briefed with
+        affected items. You choose how each signal reaches us — pick one path per source.
+      </Text>
+
+      <Heading size="small">1 · Existing monitoring (Alertmanager / Grafana) — no new collector</Heading>
+      <Text>
+        In Sources &amp; mappings, create a source with provider <strong>alertmanager</strong> or{' '}
+        <strong>grafana</strong> and copy its secret once. Paste the provider URL shown there (plus{' '}
+        <code>?source=&lt;sourceId&gt;</code>) into your Alertmanager webhook / Grafana contact point with
+        the provider auth shown, map the service to its team/runbook, then use <strong>Send signed test
+        event</strong>.
+      </Text>
+
+      <Heading size="small">2 · IoT / screen hardware (heartbeat + proof-of-play)</Heading>
+      <Text>
+        Your players/monitors already report heartbeat and play counts to your backend. Have that
+        backend forward state changes as signed events (path 3), or run the optional self-hosted
+        gateway (<code>external/gateway</code> in the repo) where hardware is reachable only from your
+        network: it probes HTTP health, npm versions and basic hygiene, spools signed events durably,
+        and holds no Jira credentials. A screen that goes dark should emit one <code>open</code> event
+        (<code>signalType: screen_heartbeat</code>) and one <code>recovered</code> event when heartbeat
+        and proof-of-play resume — SignalGraph creates, assigns and clears the incident from those.
+      </Text>
+
+      <Heading size="small">3 · Your app / APIs (submissions, queues, payments)</Heading>
+      <Text>
+        Your backend signs normalized events with your source secret (HMAC-SHA256,
+        <code> X-SG-Source / X-SG-Event / X-SG-Key-Id / X-SG-Timestamp / X-SG-Signature</code> headers over
+        the exact JSON body) and POSTs them to the intake URL below. Emit one event per state change
+        (open/recovered) with a stable deduplicationKey — retries with the same eventId are safe and
+        never double-counted.
+      </Text>
+      {intakeUrl ? <CodeBlock language="text" text={intakeUrl} /> : null}
+
+      <Heading size="small">4 · “Fixed” verification loop (Jira Automation)</Heading>
+      <Text>
+        Technical incidents clear only when monitoring confirms recovery. Add a Jira Automation rule:
+        trigger <strong>Issue transitioned → Done</strong>, condition: issue has the SignalGraph label,
+        action: <strong>Send web request</strong> to the verification URL with header{' '}
+        <code>X-SignalGraph-Secret</code> (your <code>SG_JIRA_WEBHOOK_SECRET</code> Forge variable) and
+        body <code>{'{"issueKey":"{{issue.key}}","toStatus":"Done"}'}</code>. If no recovery signal has
+        arrived, SignalGraph reopens the issue with an explanatory comment; once monitoring confirms,
+        the clear stands (SignalGraph also clears automatically on the recovery signal itself).
+        Communication tasks don’t use this loop — approving them in SignalGraph is the human attestation
+        that the message was sent.
+      </Text>
+      {verificationUrl ? <CodeBlock language="text" text={verificationUrl} /> : null}
+      {info && info.error ? <Text>{info.error}</Text> : null}
+    </Stack>
+  );
+};
+
 const RoutingRules = () => {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -762,6 +829,7 @@ const App = () => (
         <Tab>Operations</Tab>
         <Tab>Sources &amp; mappings</Tab>
         <Tab>Routing rules</Tab>
+        <Tab>Connect &amp; setup</Tab>
       </TabList>
       <TabPanel>
         <Operations />
@@ -771,6 +839,9 @@ const App = () => (
       </TabPanel>
       <TabPanel>
         <RoutingRules />
+      </TabPanel>
+      <TabPanel>
+        <ConnectGuide />
       </TabPanel>
     </Tabs>
   </Stack>

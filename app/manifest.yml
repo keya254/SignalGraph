@@ -38,6 +38,8 @@ modules:
       handler: agents/context.run
     - key: reconcile-trigger
       handler: reconcile-trigger.run
+    - key: jira-transition-trigger
+      handler: jira-transition-trigger.trigger
   scheduledTrigger:
     - key: inbox-reconcile
       function: reconcile-trigger
@@ -85,6 +87,8 @@ modules:
       function: alertmanager-trigger
     - key: intake-grafana
       function: grafana-trigger
+    - key: jira-transition
+      function: jira-transition-trigger
 resources:
   - key: main-ui-kit
     path: src/frontend/main-ui-kit

@@ -154,10 +154,11 @@ async function resolveWebTriggerUrl(key) {
 }
 
 export async function getIntakeInfo() {
-  const [generic, alertmanager, grafana] = await Promise.all([
+  const [generic, alertmanager, grafana, verification] = await Promise.all([
     resolveWebTriggerUrl('intake'),
     resolveWebTriggerUrl('intake-alertmanager'),
     resolveWebTriggerUrl('intake-grafana'),
+    resolveWebTriggerUrl('jira-transition'),
   ]);
 
   return {
@@ -175,6 +176,9 @@ export async function getIntakeInfo() {
       grafana:
         'Append ?source=<sourceId> to the Grafana URL. Enable HMAC signature on the webhook contact point with the source secret (header X-Grafana-Alerting-Signature). If you configure a timestamp header, set the same header name on the source.',
     },
+    verification,
+    verificationGuide:
+      'Jira Automation: when an issue transitions to Done, send a web request (POST JSON {"issueKey":"{{issue.key}}","toStatus":"Done"}) to the verification URL with header X-SignalGraph-Secret set to your SG_JIRA_WEBHOOK_SECRET Forge variable. SignalGraph confirms against monitoring recovery signals — confirmed clears stay Done, unconfirmed ones are reopened with a comment.',
     contract: eventContract(),
   };
 }

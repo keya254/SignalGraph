@@ -122,7 +122,7 @@ mappings, and inferred impact with provenance and last verification. Evidence an
 bounded and redacted; the resolver checks that the signed-in user can view the Jira issue before
 returning data.
 
-Live verification: app v6.23.0 deployed to the development environment; the explorer payload (including
+Live verification: app v6.26.0 deployed to the development environment; the explorer payload (including
 the derived briefing, evidence-based impact assessment and snake-layout graph) was checked live for the
 SmartAd screen incidents via diagnostics, and provider web-trigger endpoints respond correctly. A
 browser pass of the new project-page navigation remains.
@@ -242,6 +242,20 @@ forge install --upgrade --site <your-site>.atlassian.net --product Confluence -e
 
 > `app/build/` is intentionally not committed. Always run `npm run build:explorer` before
 > `forge deploy`. The app id / site / cloudId are recorded in `BUILD-PLAN.md` §0.7.
+
+### How incidents clear (monitoring-verified)
+
+SignalGraph keeps monitoring in the background. A technical incident clears only when monitoring
+confirms recovery: when the recovery signal arrives, SignalGraph transitions the Jira issue to Done
+automatically; if a person marks Done first, the Jira Automation verification webhook
+(`jira-transition`, shared-secret header `X-SignalGraph-Secret`) checks for the recovery signal and
+reopens the issue with an explanatory comment when it has not arrived. Communication tasks are the
+exception: SignalGraph cannot observe that a message was sent, so approving the task is the human
+attestation that clears it. The global page's **Connect & setup** tab walks through connecting
+existing monitoring (Alertmanager/Grafana), IoT/screen hardware (forwarded signed events or the
+optional gateway), app/API events, and the Jira Automation verification rule. A standalone demo
+control page lives at `demo/smartad-simulator.html` (open the file in a browser to drive the SmartAd
+screens-down/restore scenarios on a projector screen).
 
 ### Admin onboarding (customer path)
 

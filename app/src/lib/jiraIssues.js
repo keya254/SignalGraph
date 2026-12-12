@@ -82,3 +82,61 @@ export async function assignIssue(issueKey, accountId) {
   });
   return res.ok;
 }
+
+export async function getIssueStatus(issueKey) {
+  const res = await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}?fields=status`);
+  if (!res.ok) return null;
+  const json = await readJson(res);
+  const status = json && json.fields && json.fields.status;
+  return status ? { name: status.name, category: status.statusCategory && status.statusCategory.key } : null;
+}
+
+export async function listTransitions(issueKey) {
+  const res = await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}/transitions`);
+  if (!res.ok) return [];
+  const json = await readJson(res);
+  return json.transitions || [];
+}
+
+export async function transitionIssue(issueKey, transitionId) {
+  const res = await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}/transitions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ transition: { id: transitionId } }),
+  });
+  return res.ok;
+}
+
+export async function addComment(issueKey, text) {
+  const res = await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}/comment`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: adf(text) }),
+  });
+  return res.ok;
+}
+
+// Keep the Jira issue status in step with monitoring-verified incident state:
+// recovered -> Done (cleared), investigating again -> back to In Progress.
+// Best-effort: returns what it did, throws only on API read failures caller catches.
+export async function syncIssueStatusForIncidentState(issueKey, incidentState) {
+  const current = await getIssueStatus(issueKey);
+  if (!current) return { action: 'unknown-status' };
+  const transitions = await listTransitions(issueKey);
+  const byCategory = (cat) => transitions.find((t) => t.to && t.to.statusCategory && t.to.statusCategory.key === cat);
+  const byName = (names) => transitions.find((t) => t.to && names.includes(String(t.to.name || '').toLowerCase()));
+
+  if (incidentState === 'recovered' && current.category !== 'done') {
+    const target = byName(['done', 'closed', 'resolved']) || byCategory('done');
+    if (!target) return { action: 'no-done-transition' };
+    const ok = await transitionIssue(issueKey, target.id);
+    return { action: ok ? 'cleared' : 'transition-failed', toStatus: target.to && target.to.name };
+  }
+  if (incidentState !== 'recovered' && current.category === 'done') {
+    const target = byName(['in progress', 'in-progress', 'to do']) || byCategory('indeterminate');
+    if (!target) return { action: 'no-reopen-transition' };
+    const ok = await transitionIssue(issueKey, target.id);
+    return { action: ok ? 'reopened' : 'transition-failed', toStatus: target.to && target.to.name };
+  }
+  return { action: 'in-sync', status: current.name };
+}
