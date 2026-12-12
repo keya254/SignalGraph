@@ -68,8 +68,19 @@ npm run test:sign  # signing contract matches the Forge verifier
 - Inspect delivery health in Forge (**Sources & mappings → Processing health**).
 - If events stop delivering, inspect `data/dead-letter.jsonl` and the gateway logs (`delivery_retry`,
   `delivery_dead_letter`). Fix the target/config or source credential first. Dead-lettered entries are
-  **not auto-replayed**; after fixing the cause, wait for the next scheduled observation or restart the
-  gateway for pending spool entries.
+  **not auto-replayed**; after fixing the cause, replay them deliberately (below) or wait for the next
+  scheduled observation. Pending spool entries retry automatically on restart.
+- **Replay dead letters:** stop the gateway first (the replay rewrites the dead-letter file), then:
+  ```bash
+  node --env-file=.env src/replay.js --list                  # inspect ids/reasons (no secrets, no delivery)
+  node --env-file=.env src/replay.js --dry-run               # show what would be sent
+  node --env-file=.env src/replay.js                         # deliver all, remove successes from the file
+  node --env-file=.env src/replay.js --event-id <eventId>    # deliver just one entry
+  ```
+  Replay sends the original event with its stable `eventId` and a fresh signature, so Forge treats an
+  exact re-delivery as a duplicate (200) rather than a second incident. Failed entries stay in the file;
+  malformed lines are skipped and counted. Uses the same `SG_INTAKE_URL`/`SG_SOURCE_ID`/`SG_KEY_ID`/
+  `SG_SECRET_BASE64`/`SG_DEAD_LETTER_PATH` env as the gateway.
 - `deduplicationKey` is stable per monitor+asset so repeated observations collapse into one incident
   (counted) in Forge; each distinct observation uses a unique `eventId`.
 - The gateway only makes outbound requests (to your monitored targets + npm registry + Forge intake).
@@ -84,7 +95,8 @@ npm run test:sign  # signing contract matches the Forge verifier
 - Docker Compose config, image build/start, a local signed delivery (including a restart retry with
   the same event ID) and **delivery to a live deployed Forge intake** (`AQF-43`, 202) were validated on
   2026-12-07. Delivery timeout defaults to 60s because Forge may process Jira work inline.
-- There is no replay CLI for dead-lettered entries; inspect `data/dead-letter.jsonl` and fix the cause
-  before the next scheduled observation.
+- Dead-letter replay (`src/replay.js`) is implemented and unit/local-stub tested (10 gateway tests);
+  it has not been exercised against a live dead-lettered entry on a deployed Forge intake. Inspect
+  with `--list`, preview with `--dry-run`, and stop the gateway before a real replay.
 - `security_scan` is basic hygiene only; `dependency_version` compares versions, not vulnerability
   advisories.

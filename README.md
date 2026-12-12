@@ -90,12 +90,20 @@ The gateway is not required to install or use the Jira app. Prefer connecting ex
 
 ### Incident presentation: issue panel + full-page workspace
 
+Both surfaces lead with a **briefing** (derived in `src/lib/briefing.mjs` from recorded facts only):
+*What happened* (headline signal, service health, first/latest signal, correlated observation count),
+*What's affected* (directly-affected service, the inferred downstream chain labelled as inferred — not
+observed — and quantified scope tiles), and *Start here* (numbered next steps: fix failed tasks, loop
+in the configured owner/team or assign one in triage, decide approval-gated tasks, open the runbook,
+check the next downstream link, mind the SLA, confirm recovery). Owner names are display names only —
+raw account IDs are never shown — and follow-up tasks are cards with a clear approve/open action.
+
 The issue panel stays a compact summary with an **Open full incident** action. The full-page
 workspace is a Custom UI `jira:projectPage` (`signalgraph-incident-page`) opened at
-`…/incident/<ISSUE-KEY>` via the Forge router; it fits the graph to the viewport, offers a
-fit-to-view control, node search, and a keyboard-accessible list/table alternative. Clicking a node
-opens a drawer with its provenance, basis, freshness, typed observation summary and recent bounded
-evidence.
+`…/incident/<ISSUE-KEY>` via the Forge router; it fits the graph to the viewport (impacted services
+are laid out as a readable snake chain), offers a fit-to-view control, node search, and a
+keyboard-accessible list/table alternative. Clicking a node opens a drawer with its provenance, basis,
+freshness, typed observation summary and recent bounded evidence.
 
 Node health is derived from typed observations and shown separately from the incident lifecycle:
 `healthy`, `degraded`, `down`, `stale`, `impacted` (inferred), or `unknown`. An HTTP status is shown
@@ -107,9 +115,11 @@ mappings, and inferred impact with provenance and last verification. Evidence an
 bounded and redacted; the resolver checks that the signed-in user can view the Jira issue before
 returning data.
 
-Live verification: app v5.3.0 deployed to the development environment; the explorer payload was
-checked for node health/lifecycle/freshness/observations and provider web-trigger endpoints respond
-correctly. A browser pass of the new project-page navigation remains.
+Live verification: app v6.7.0 deployed to the development environment; the explorer payload (including
+the derived briefing and snake-layout graph) was checked live for `AQF-3` via diagnostics, and provider
+web-trigger endpoints respond correctly. A browser pass of the new project-page navigation remains —
+note `AQF-3` telemetry from 2026-12-07 now correctly derives as `stale`; re-run the AquaFlow scenario
+to freshen the demo.
 
 ### Integrations-first onboarding
 
@@ -124,8 +134,9 @@ authenticates with HTTP Bearer/basic credentials, while Grafana uses HMAC-SHA256
 (optionally including a configured timestamp header). Grouped payloads become one canonical event per
 alert, `firing` maps to `open`, `resolved` maps to `recovered`, and repeated deliveries are idempotent.
 The admin tab shows the provider-specific URL, setup guidance, and a provider-aware signed test event.
-These adapters are covered by fixture-based unit tests (`npm test`) but have **not** yet been validated
-against a live Forge deployment or a real customer Alertmanager/Grafana instance.
+These adapters are covered by fixture-based unit tests (`npm test`) and have been validated live: a
+real Alertmanager webhook created `AQF-65` and a Grafana-signed payload created `AQF-72` on the demo
+site (see `BUILD-PLAN.md` I6). They are not yet validated against a customer's own instance.
 
 Additional providers remain planned: **Uptime Kuma**, **GitHub** CI/security events and **Sentry**.
 Validate each vendor's exact notification path and entitlements before advertising direct support.
@@ -176,6 +187,7 @@ Key modules:
 - `src/lib/demoScope.mjs` — pure demo-scope aggregation from `demo:true` observations
 - `src/lib/waterDemo.js` — synthetic AquaFlow layer mappings + idempotent seed
 - `src/lib/explorer.js` — Incident Explorer view model (graph nodes/edges + evidence)
+- `src/lib/briefing.mjs` — pure derivation of the briefing band (what happened / what's affected / start here + owner)
 - `src/lib/simulator.js` — in-app signed-event simulator (payments + water scenarios)
 - `src/agents/context.js` — Rovo action `get-incident-context`
 
@@ -248,8 +260,9 @@ Create a source with provider `alertmanager` or `grafana`, then copy its secret 
 
 **Send signed test event** uses the provider verifier and normalizer for provider sources, so it
 exercises the real connector path. `npm test` runs fixture-based tests for grouped firing/resolved
-payloads, stable event IDs, replay/stale handling, and both authentication schemes. Live Forge and
-real-vendor validation is still required before calling these connectors production-ready.
+payloads, stable event IDs, replay/stale handling, and both authentication schemes. Live validation
+on the demo site is done (`AQF-65`, `AQF-72`); validate against your own Alertmanager/Grafana
+instance before relying on these connectors in production.
 
 For an existing development installation, create the provider web-trigger URLs once per site (a
 fresh install normally creates them):
@@ -342,7 +355,7 @@ The gateway's `security_scan` is a basic configuration-hygiene check, **not** a 
 
 See [`external/gateway/README.md`](external/gateway/README.md). A customer needs a registered SignalGraph source ID, active key ID and base64 HMAC secret in the Forge app (create it in **Sources & mappings**), plus the intake URL. The gateway persists events to a bounded spool before delivery, retries with backoff, dead-letters repeated failures, emits only state transitions plus a rate-limited heartbeat, and routes every target through an SSRF guard. Start with a non-production endpoint and conservative polling intervals. The gateway initiates outbound connections only and exposes no inbound port.
 
-`npm run check`, `npm test` (config/SSRF/spool/state/backoff/delivery) and `npm run test:sign` pass locally. Docker Compose config, image build/start, and a local signed end-to-end delivery (including a restart retry with the same event ID) were validated on 2026-12-07. Delivery to a real deployed Forge intake still needs to be verified.
+`npm run check`, `npm test` (config/SSRF/spool/state/backoff/delivery) and `npm run test:sign` pass locally. Docker Compose config, image build/start, and a local signed end-to-end delivery (including a restart retry with the same event ID) were validated on 2026-12-07, and delivery to the real deployed Forge intake was verified (`AQF-43`, 202).
 
 ### Acceptance tests (verified against the live app)
 
@@ -385,8 +398,8 @@ See [`external/gateway/README.md`](external/gateway/README.md). A customer needs
   partial-failure/concurrency harness are implemented and live/unit verified. Authenticated browser
   navigation and screenshots still need validation.
   Additional connectors remain planned. Task creation relies on deterministic-label dedupe rather
-  than an atomic claim, so an automated partial-failure/concurrency harness is still needed.
+  than an atomic claim; the pure task planner has partial-failure/concurrency unit coverage
+  (`npm test`, 33 tests), but a Forge-runtime/Jira integration harness is still pending.
   Assignment uses Jira group membership (requires `manage:jira-configuration`) with round-robin
   selection and watchers; an optional availability-provider hook can filter members, but no on-call
-  provider has been live-validated. The task planner has partial-failure/concurrency unit coverage. Marketplace upload is blocked on
-  its release gate.
+  provider has been live-validated. Marketplace upload is blocked on its release gate.

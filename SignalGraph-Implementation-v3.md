@@ -379,6 +379,8 @@ Gateway endpoints: `POST /v1/webhooks/:sourceId`, `POST /v1/heartbeat`, `GET /he
 
 ### 11.4 External-to-Forge connection and provisioning
 
+> **Superseded (2026-12-12):** customer self-service source registration, Alertmanager/Grafana provider adapters, the durable gateway spool/dead-letter + replay CLI, and Forge inbox reconciliation are now implemented (see `BUILD-PLAN.md` §§18–19). The numbered list below is retained as historical design context only.
+
 1. An authorized administrator installs SignalGraph. Customer self-service source registration is planned; until that admin UI exists, an operator must provision a dedicated source and key securely.
 2. For a provider-native path, configure its webhook/contact point using the specific SignalGraph integration instructions. For the current probe gateway, configure its Forge intake URL, source ID, key ID and signing secret using protected deployment secrets plus a monitor JSON file.
 3. A provider-specific adapter must verify the vendor signature and map the payload. This adapter is planned, not currently shipped. The optional gateway signs its normalized event using the internal SignalGraph contract and sends HTTPS POST to the Forge trigger. Do not assume vendor signatures and SignalGraph's custom signature are interchangeable.
@@ -566,7 +568,7 @@ The MVP is push-only: the gateway sends events to Forge, and the Forge UI reads 
 
 For the current gateway, copy the example config, inject its source credentials securely and run `docker compose config`, `docker compose build`, `docker compose up -d` and `docker compose logs` on a supported host. Docker runtime/end-to-end validation is still a release gate; the development sandbox used for this review did not have Docker. There is no database or durable queue to back up today. A future durable bridge service would need queue-depth monitoring, persistence, safe upgrades, backup/restore, bounded concurrency and failure/replay operations before being recommended for production.
 
-The Forge intake signature, replay, deduplication and simulator paths have been exercised as recorded in `BUILD-PLAN.md` and `README.md`. Gateway unit checks `npm run check` and `npm run test:sign` passed during the documentation review. Docker startup, durable buffering across restart, queued recovery after an outage, and end-to-end gateway-to-live-Forge delivery have **not** been validated. These remain release acceptance tests; do not describe them as completed.
+The Forge intake signature, replay, deduplication and simulator paths have been exercised as recorded in `BUILD-PLAN.md` and `README.md`. Gateway unit checks `npm run check` and `npm run test:sign` passed during the documentation review. Docker startup, durable buffering across restart (same event ID), and end-to-end gateway→live-Forge delivery (`AQF-43`) have since been validated; queued recovery after an outage remains release acceptance work; the dead-letter replay CLI (`external/gateway/src/replay.js`) is implemented and unit/local-stub tested but not yet exercised on a live dead-lettered entry.
 
 ## 12. Build plan and acceptance
 

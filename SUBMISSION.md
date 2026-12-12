@@ -239,7 +239,7 @@ data-retention/flow disclosure, and scope justifications above.
 | Provider adapters (Alertmanager/Grafana) | done: real Alertmanager `AQF-65`; Grafana protocol `AQF-72` |
 | Full-page workspace | deployed + payload verified; authenticated browser pass pending |
 | AquaFlow demo + routing rules + follow-up tasks | done, live dev verified; per-layer runbooks |
-| Gateway reliability/security | done; gateway→live Forge `AQF-43`; deadline replay CLI pending |
+| Gateway reliability/security | done; gateway→live Forge `AQF-43`; dead-letter replay CLI implemented + unit/local-stub tested, live-entry replay unexercised |
 | Clean-tenant install/upgrade/uninstall | done on second site (same org); separate-org + data-deletion confirmation pending |
 | Task failure/concurrency harness | pure planner/executor tests; Forge-runtime/Jira integration harness pending |
 | Availability | optional provider hook + round-robin; no on-call provider live-validated |

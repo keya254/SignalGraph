@@ -39,3 +39,14 @@ export async function appendJsonLine(filePath, value) {
   await fs.mkdir(path.dirname(filePath), { recursive: true });
   await fs.appendFile(filePath, `${JSON.stringify(value)}\n`);
 }
+
+// Atomically replace a JSONL file with the given entries (one JSON object per
+// line). Used by the dead-letter replay tool to remove delivered entries
+// without a partial-write window. An empty list truncates the file.
+export async function writeJsonLines(filePath, entries) {
+  await fs.mkdir(path.dirname(filePath), { recursive: true });
+  const tmp = `${filePath}.${process.pid}.tmp`;
+  const body = entries.map((entry) => JSON.stringify(entry)).join('\n');
+  await fs.writeFile(tmp, body ? `${body}\n` : '');
+  await fs.rename(tmp, filePath);
+}

@@ -2,6 +2,7 @@ import * as repo from './repo';
 import { enrichWithGraph } from './teamworkGraph';
 import { deriveServiceHealth, latestObservation } from './nodeHealth.mjs';
 import { deriveDemoScope } from './demoScope.mjs';
+import { deriveBriefing } from './briefing.mjs';
 
 // Node palette by kind. Status (observed/configured/inferred/unknown) is conveyed
 // in the node label + data.meta, not by recolouring facts as causality.
@@ -252,7 +253,7 @@ export async function getIncidentContext(issueKey, options = {}) {
       id: 'runbook',
       label: hasRunbook ? `Runbook: page ${asset.runbookPageId}` : 'Runbook: not configured',
       x: 0,
-      y: 350,
+      y: 420,
       kind: 'runbook',
       status: hasRunbook ? 'configured' : 'unknown',
       health: 'unknown',
@@ -278,18 +279,23 @@ export async function getIncidentContext(issueKey, options = {}) {
   }
 
   // Impact propagation is INFERRED from configured impactedServices, never observed.
+  // Layout is a 3-column snake so a long chain (e.g. the AquaFlow layers) fits
+  // the viewport at a readable zoom instead of one tall, tiny column.
   let prev = 'service';
+  const IMPACT_COLUMNS = 3;
   impacted.forEach((svc, i) => {
     const externalId = typeof svc === 'string' ? svc : svc && svc.externalId;
     const target = impactedAssets[i];
     const team = target && target.teamRef;
     const id = `impact-${i}`;
+    const col = i % IMPACT_COLUMNS;
+    const row = Math.floor(i / IMPACT_COLUMNS);
     nodes.push(
       graphNode({
         id,
         label: `Potentially affected: ${externalId || svc}${team ? ` (${team})` : ''}`,
-        x: 340,
-        y: 350 + i * 120,
+        x: 340 + col * 300,
+        y: 420 + row * 190,
         kind: 'impacted',
         status: 'inferred',
         health: 'impacted',
@@ -319,7 +325,10 @@ export async function getIncidentContext(issueKey, options = {}) {
   });
 
   const enriched = await enrichWithGraph({ nodes, edges }, userAri);
-  const tasks = await repo.listTasks(issueKey).catch(() => []);
+  const tasks = (await repo.listTasks(issueKey).catch(() => []) || []).sort((a, b) =>
+    String(a.templateKey).localeCompare(String(b.templateKey))
+  );
+  const demoScope = deriveDemoScope(observations);
 
   return {
     issueKey,
@@ -327,9 +336,10 @@ export async function getIncidentContext(issueKey, options = {}) {
     correlation: correlation || null,
     evidence,
     observations,
-    tasks: (tasks || []).sort((a, b) => String(a.templateKey).localeCompare(String(b.templateKey))),
+    tasks,
     demo: Boolean((asset && asset.demo) || (incident && incident.demo)),
-    demoScope: deriveDemoScope(observations),
+    demoScope,
+    briefing: deriveBriefing({ incident, correlation, tasks, demoScope, graph: enriched.graph }),
     graph: enriched.graph,
     graphStatus: enriched.graphStatus,
   };

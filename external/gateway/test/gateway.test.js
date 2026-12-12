@@ -17,6 +17,7 @@ import { fetchLimited } from '../src/http.js';
 import { Spool } from '../src/spool.js';
 import { MonitorState } from '../src/state.js';
 import { backoffDelay, deliverOnce } from '../src/deliver.js';
+import { readDeadLetters, replayDeadLetters, selectForReplay } from '../src/replay.js';
 
 async function tempDir() {
   return fs.mkdtemp(path.join(os.tmpdir(), 'sg-gateway-'));
@@ -158,6 +159,68 @@ test('spool persists, retries and dead-letters bounded records', async () => {
   assert.equal(persisted.records().length, 1);
   const deadAfter = (await fs.readFile(deadPath, 'utf8')).trim().split('\n').map(JSON.parse);
   assert.equal(deadAfter.at(-1).reason, 'http_400');
+});
+
+test('dead-letter replay reads entries, skips malformed lines, and only removes delivered entries', async () => {
+  const dir = await tempDir();
+  const deadPath = path.join(dir, 'dead-letter.jsonl');
+  const entry = (eventId, reason = 'http_503') => ({
+    id: `m:${eventId}`,
+    monitorId: 'm',
+    event: { eventId, source: 's' },
+    enqueuedAt: 1000,
+    attempts: 8,
+    deadLetteredAt: '2026-12-07T00:00:00.000Z',
+    reason,
+  });
+  await fs.writeFile(
+    deadPath,
+    [JSON.stringify(entry('e1')), 'not json', JSON.stringify({ nope: true }), JSON.stringify(entry('e2', 'http_400'))].join(
+      '\n'
+    ) + '\n'
+  );
+
+  assert.deepEqual(await readDeadLetters(path.join(dir, 'missing.jsonl')), { entries: [], skipped: 0 });
+  const { entries, skipped } = await readDeadLetters(deadPath);
+  assert.equal(entries.length, 2);
+  assert.equal(skipped, 2);
+  assert.deepEqual(selectForReplay(entries, { eventId: 'e2' }).map((e) => e.id), ['m:e2']);
+  assert.equal(selectForReplay(entries, { limit: 1 }).length, 1);
+  assert.throws(() => selectForReplay(entries, { limit: -1 }), /invalid_limit/);
+
+  // Dry-run: no delivery attempted, nothing removed.
+  let calls = 0;
+  const dry = await replayDeadLetters(entries, {
+    dryRun: true,
+    deliver: async () => {
+      calls += 1;
+      return { ok: true, status: 202 };
+    },
+  });
+  assert.equal(calls, 0);
+  assert.equal(dry.selectedCount, 2);
+  assert.equal(dry.remaining.length, 2);
+
+  // Real run: e1 delivered (removed), e2 fails retryable (kept), order preserved.
+  const seen = [];
+  const real = await replayDeadLetters(entries, {
+    deliver: async (event) => {
+      seen.push(event.eventId);
+      return event.eventId === 'e1' ? { ok: true, status: 202 } : { ok: false, status: 503, error: 'http_503' };
+    },
+  });
+  assert.deepEqual(seen, ['e1', 'e2']);
+  assert.equal(real.deliveredCount, 1);
+  assert.deepEqual(real.remaining.map((e) => e.event.eventId), ['e2']);
+  assert.equal(real.results[1].ok, false);
+  assert.equal(real.results[1].error, 'http_503');
+
+  // Filtered run leaves unselected entries untouched.
+  const filtered = await replayDeadLetters(entries, {
+    eventId: 'e2',
+    deliver: async () => ({ ok: true, status: 200 }),
+  });
+  assert.deepEqual(filtered.remaining.map((e) => e.event.eventId), ['e1']);
 });
 
 test('monitor state emits transitions plus rate-limited heartbeats', async () => {

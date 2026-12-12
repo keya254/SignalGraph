@@ -59,6 +59,44 @@ const button = (primary) => ({
   cursor: 'pointer',
 });
 
+const fmtDate = (iso) => {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return String(iso).slice(0, 16);
+  return d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+};
+
+const fmtMinutes = (m) => {
+  if (m == null || !Number.isFinite(m)) return null;
+  if (m < 60) return `${m}m`;
+  if (m < 1440) return `${(m / 60).toFixed(1).replace(/\.0$/, '')}h`;
+  return `${(m / 1440).toFixed(1).replace(/\.0$/, '')}d`;
+};
+
+const fmtFactValue = (fact) => {
+  const num = Number(fact.value).toLocaleString();
+  if (fact.unit === 'USD' || fact.unit === 'EUR' || fact.unit === 'GBP') {
+    try {
+      return new Intl.NumberFormat(undefined, { style: 'currency', currency: fact.unit, maximumFractionDigits: 0 }).format(fact.value);
+    } catch {
+      return `${fact.unit} ${num}`;
+    }
+  }
+  if (fact.key === 'billingExposure' && fact.unit) return `${fact.unit} ${num}`;
+  return fact.unit ? `${num}${fact.unit === 'm' ? 'm' : fact.unit === '%' ? '%' : ` ${fact.unit}`}` : num;
+};
+
+const healthWord = (h) => (h ? h.charAt(0).toUpperCase() + h.slice(1) : 'Unknown');
+const initials = (name) =>
+  String(name || '?')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0].toUpperCase())
+    .join('') || '?';
+// Display name only — never surface a raw account ID as if it were a person.
+const personName = (incident) => (incident && incident.assigneeDisplayName) || null;
+
 function extractIssueKey(context, history) {
   const candidates = [
     history && history.location && history.location.pathname,
@@ -187,7 +225,7 @@ function NodeTable({ nodes, edges, onSelect }) {
                 <td style={{ padding: '6px 8px' }}>{meta.lifecycle ? `lifecycle: ${meta.lifecycle}` : meta.health || 'unknown'}</td>
                 <td style={{ padding: '6px 8px' }}>{meta.status || 'unknown'}</td>
                 <td style={{ padding: '6px 8px' }}>{meta.basis || '—'}</td>
-                <td style={{ padding: '6px 8px' }}>{meta.freshness || meta.lastVerifiedAt || '—'}</td>
+                <td style={{ padding: '6px 8px' }}>{fmtDate(meta.freshness || meta.lastVerifiedAt)}</td>
               </tr>
             );
           })}
@@ -218,7 +256,7 @@ function NodeTable({ nodes, edges, onSelect }) {
                 <td style={{ padding: '6px 8px' }}>{meta.edgeType || 'inferred'}</td>
                 <td style={{ padding: '6px 8px' }}>{meta.basis || '—'}</td>
                 <td style={{ padding: '6px 8px' }}>{meta.provenance || '—'}</td>
-                <td style={{ padding: '6px 8px' }}>{meta.lastVerifiedAt || '—'}</td>
+                <td style={{ padding: '6px 8px' }}>{fmtDate(meta.lastVerifiedAt)}</td>
               </tr>
             );
           })}
@@ -238,7 +276,7 @@ function EvidenceList({ evidence, observations }) {
           <strong>{item.kind}</strong> — {item.summary}{' '}
           <span style={{ color: palette.subtle }}>({item.provenance || 'unknown'})</span>
           {item.observedAt || item.fetchedAt ? (
-            <div style={{ color: palette.subtle, fontSize: 12 }}>{item.observedAt || item.fetchedAt}</div>
+            <div style={{ color: palette.subtle, fontSize: 12 }}>{fmtDate(item.observedAt || item.fetchedAt)}</div>
           ) : null}
         </li>
       ))}
@@ -246,41 +284,192 @@ function EvidenceList({ evidence, observations }) {
   );
 }
 
-function DemoScope({ scope }) {
-  if (!scope) return null;
-  const fmt = (value) => (value == null ? '—' : Number(value).toLocaleString());
-  const money =
-    scope.billingExposure == null
-      ? null
-      : `${scope.currency || ''} ${Number(scope.billingExposure).toLocaleString()}`.trim();
-  const facts = [
-    scope.affectedMeters != null ? `Meters: ${fmt(scope.affectedMeters)}` : null,
-    scope.affectedBuildings != null ? `Buildings: ${fmt(scope.affectedBuildings)}` : null,
-    scope.affectedAccounts != null ? `Accounts: ${fmt(scope.affectedAccounts)}` : null,
-    money ? `Billing exposure: ${money}` : null,
-    scope.readingsAgeMinutes != null ? `Readings age: ${fmt(scope.readingsAgeMinutes)}m` : null,
-    scope.staleMinutes != null ? `Stale: ${fmt(scope.staleMinutes)}m` : null,
-    scope.rejectedPercent != null ? `Rejected readings: ${fmt(scope.rejectedPercent)}%` : null,
-    scope.rejectedAccounts != null ? `Rejected accounts: ${fmt(scope.rejectedAccounts)}` : null,
-    scope.delayedInvoices != null ? `Delayed invoices: ${fmt(scope.delayedInvoices)}` : null,
-    scope.declinedPayments != null ? `Declined payments: ${fmt(scope.declinedPayments)}` : null,
-    scope.settlementDelayMinutes != null ? `Settlement delay: ${fmt(scope.settlementDelayMinutes)}m` : null,
-  ].filter(Boolean);
+const card = {
+  background: palette.canvas,
+  border: `1px solid ${palette.border}`,
+  borderRadius: 10,
+  padding: 14,
+  minWidth: 0,
+};
 
+const cardTitle = {
+  fontSize: 12,
+  fontWeight: 700,
+  color: palette.subtle,
+  textTransform: 'uppercase',
+  letterSpacing: 0.6,
+  margin: '0 0 8px',
+};
+
+function ScopeTiles({ facts, note, scenarioLabel, demo }) {
+  if (!facts || !facts.length) return null;
   return (
-    <div style={{ border: `1px dashed ${palette.warning}`, background: '#FFFAE6', borderRadius: 8, padding: 12, marginTop: 8 }}>
-      <div style={{ fontWeight: 700, color: palette.warning, fontSize: 13 }}>
-        Demo data — {scope.scenarioLabel || scope.scenario || 'synthetic water-utility scenario'}
-      </div>
-      {scope.note ? <div style={{ fontSize: 12, color: palette.subtle, marginTop: 4 }}>{scope.note}</div> : null}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+    <div style={{ marginTop: 10 }}>
+      {scenarioLabel ? (
+        <div style={{ fontSize: 12, fontWeight: 700, color: palette.warning }}>
+          {demo ? 'Demo scope — ' : ''}{scenarioLabel}
+        </div>
+      ) : null}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
         {facts.map((fact) => (
-          <span key={fact} style={chip(fact, palette.warning)}>{fact}</span>
+          <div
+            key={fact.key}
+            style={{
+              background: palette.sunken,
+              border: `1px solid ${palette.border}`,
+              borderRadius: 8,
+              padding: '6px 10px',
+              minWidth: 86,
+            }}
+          >
+            <div style={{ fontSize: 16, fontWeight: 700, lineHeight: 1.2 }}>{fmtFactValue(fact)}</div>
+            <div style={{ fontSize: 11, color: palette.subtle }}>{fact.label}</div>
+          </div>
         ))}
       </div>
-      {scope.observedAt ? (
-        <div style={{ fontSize: 11, color: palette.subtle, marginTop: 6 }}>Observed {scope.observedAt}</div>
-      ) : null}
+      {note ? <div style={{ fontSize: 11, color: palette.subtle, marginTop: 6 }}>{note}</div> : null}
+    </div>
+  );
+}
+
+function Briefing({ briefing, demo, compact }) {
+  if (!briefing) return null;
+  const { problem, affected, owner, startHere } = briefing;
+  const steps = compact ? startHere.slice(0, 3) : startHere;
+  const direct = affected.direct || {};
+  const inferred = affected.inferred || [];
+
+  const scrollToTasks = () => {
+    const el = document.getElementById('sg-tasks');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  return (
+    <div
+      style={{
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(270px, 1fr))',
+        gap: 12,
+      }}
+    >
+      <div style={card}>
+        <h4 style={cardTitle}>⚠️ What happened</h4>
+        <div style={{ fontSize: 16, fontWeight: 700, lineHeight: 1.35 }}>{briefing.headline}</div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+          <span style={chip(`${healthWord(problem.health)}${problem.observedStatus != null ? ` · HTTP ${problem.observedStatus}` : ''}`, HEALTH_COLORS[problem.health] || palette.disabled)}>
+            Service health: {healthWord(problem.health)}
+          </span>
+          {problem.severity ? <span style={chip(problem.severity, palette.danger)}>{problem.severity}</span> : null}
+          {problem.state ? <span style={chip(problem.state, palette.brand)}>{problem.state}</span> : null}
+          {demo ? <span style={chip('Demo data', palette.warning)}>Demo data</span> : null}
+        </div>
+        <dl style={{ margin: '10px 0 0', fontSize: 13, lineHeight: 1.55 }}>
+          <div>
+            <dt style={{ display: 'inline', color: palette.subtle }}>Affected service: </dt>
+            <dd style={{ display: 'inline', margin: 0, fontWeight: 600 }}>{direct.label || problem.assetId || '—'}</dd>
+          </div>
+          {problem.signalType ? (
+            <div>
+              <dt style={{ display: 'inline', color: palette.subtle }}>Signal: </dt>
+              <dd style={{ display: 'inline', margin: 0 }}>{problem.signalType.replace(/_/g, ' ')}</dd>
+            </div>
+          ) : null}
+          <div>
+            <dt style={{ display: 'inline', color: palette.subtle }}>First seen: </dt>
+            <dd style={{ display: 'inline', margin: 0 }}>
+              {fmtDate(problem.firstSeen)}
+              {problem.ageMinutes != null ? ` (${fmtMinutes(problem.ageMinutes)} ago)` : ''}
+            </dd>
+          </div>
+          <div>
+            <dt style={{ display: 'inline', color: palette.subtle }}>Latest signal: </dt>
+            <dd style={{ display: 'inline', margin: 0 }}>{fmtDate(problem.lastSeen)}</dd>
+          </div>
+          <div>
+            <dt style={{ display: 'inline', color: palette.subtle }}>Correlated observations: </dt>
+            <dd style={{ display: 'inline', margin: 0 }}>
+              {problem.occurrenceCount} {problem.occurrenceCount === 1 ? 'observation' : 'observations'} — one incident, exact retries not double-counted
+            </dd>
+          </div>
+        </dl>
+      </div>
+
+      <div style={card}>
+        <h4 style={cardTitle}>🎯 What’s affected</h4>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', fontSize: 13 }}>
+          <strong>{direct.label || '—'}</strong>
+          <span style={chip(healthWord(direct.health), HEALTH_COLORS[direct.health] || palette.disabled)}>{healthWord(direct.health)}</span>
+          {direct.teamRef ? <span style={{ color: palette.subtle }}>{direct.teamRef}</span> : null}
+        </div>
+        <div style={{ fontSize: 12, color: palette.subtle, marginTop: 8 }}>
+          {inferred.length
+            ? `May be affected next (${inferred.length} downstream) — inferred from the configured mapping, not observed failing:`
+            : 'No downstream services are mapped for this asset.'}
+        </div>
+        {inferred.length ? (
+          <ol style={{ margin: '6px 0 0', paddingLeft: 18, fontSize: 13, lineHeight: 1.5 }}>
+            {inferred.slice(0, compact ? 4 : 8).map((n) => (
+              <li key={n.id}>
+                {n.label}
+                {n.teamRef ? <span style={{ color: palette.subtle }}> · {n.teamRef}</span> : null}
+              </li>
+            ))}
+            {compact && inferred.length > 4 ? <li style={{ color: palette.subtle }}>…and {inferred.length - 4} more in the full incident</li> : null}
+          </ol>
+        ) : null}
+        <ScopeTiles facts={affected.scopeFacts} note={affected.scopeNote} scenarioLabel={affected.scenarioLabel} demo={demo} />
+      </div>
+
+      <div style={{ ...card, borderColor: palette.brand }}>
+        <h4 style={cardTitle}>🧭 Start here{owner.name || owner.teamRef ? '' : ' · who owns this'}</h4>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }}>
+          <span
+            aria-hidden
+            style={{
+              width: 32, height: 32, borderRadius: '50%', flex: '0 0 auto',
+              background: owner.unmapped ? palette.sunken : palette.brand, color: owner.unmapped ? palette.subtle : '#fff',
+              display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700,
+              border: `1px solid ${palette.border}`,
+            }}
+          >
+            {owner.name ? initials(owner.name) : '?'}
+          </span>
+          <div style={{ fontSize: 13, minWidth: 0 }}>
+            <div style={{ fontWeight: 700 }}>{owner.name || (owner.unmapped ? 'No owner mapped — in triage' : owner.teamRef || 'Unassigned')}</div>
+            <div style={{ color: palette.subtle }}>
+              {[owner.teamRef, owner.group ? `group ${owner.group}` : null].filter(Boolean).join(' · ') || 'SignalGraph will not guess an owner'}
+            </div>
+          </div>
+        </div>
+        {owner.skills && owner.skills.length ? (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: 8 }}>
+            {owner.skills.map((s) => (
+              <span key={s} style={chip(s, palette.accent)}>{s}</span>
+            ))}
+          </div>
+        ) : null}
+        <ol style={{ margin: 0, paddingLeft: 18, fontSize: 13, lineHeight: 1.5 }}>
+          {steps.map((step) => (
+            <li key={`${step.kind}-${step.title}`} style={{ marginBottom: 6 }}>
+              <strong>{step.title}.</strong> <span style={{ color: palette.subtle }}>{step.detail}</span>
+              {step.action && step.action.type === 'approve-task' ? (
+                <span>
+                  {' '}
+                  <button style={{ ...button(true), padding: '2px 8px', fontSize: 12 }} onClick={scrollToTasks}>
+                    {step.action.label || 'Review below'}
+                  </button>
+                </span>
+              ) : null}
+            </li>
+          ))}
+        </ol>
+        {briefing.inMotion && briefing.inMotion.length ? (
+          <div style={{ fontSize: 12, color: palette.subtle, marginTop: 8 }}>
+            Already in motion:{' '}
+            {briefing.inMotion.map((t) => (t.issueKey ? `${t.summary} (${t.issueKey})` : t.summary)).join(' · ')}
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -288,26 +477,30 @@ function DemoScope({ scope }) {
 function IncidentSummary({ data }) {
   const { incident, correlation } = data;
   if (!incident) return null;
+  const row = (label, value) =>
+    value ? (
+      <div style={{ display: 'flex', gap: 8, padding: '3px 0' }}>
+        <span style={{ color: palette.subtle, minWidth: 108, flex: '0 0 auto' }}>{label}</span>
+        <span style={{ minWidth: 0 }}>{value}</span>
+      </div>
+    ) : null;
+  const watcherNames = (incident.watchers || []).map((w) => w.displayName).filter(Boolean);
   return (
-    <div style={{ fontSize: 13, color: palette.text, lineHeight: 1.6 }}>
-      <div><strong>{incident.assetId}</strong> · owner: {incident.ownerAccountId || 'unmapped'}</div>
-      <div>State: {incident.state}{incident.triage ? ' · triage' : ''}</div>
-      <div>Severity: {incident.severity || 'unspecified'}</div>
-      <div>Observations: {incident.occurrenceCount ?? 0}</div>
-      {incident.teamRef ? <div>Team: {incident.teamRef}</div> : null}
-      {incident.assigneeDisplayName || incident.assigneeAccountId || incident.ownerAccountId ? (
-        <div>Assigned to: {incident.assigneeDisplayName || incident.assigneeAccountId || incident.ownerAccountId}</div>
-      ) : (
-        <div>Assigned to: unassigned</div>
-      )}
-      {incident.assigneeGroup ? <div>Assignee group: {incident.assigneeGroup}</div> : null}
-      {incident.skills && incident.skills.length ? <div>Skills: {incident.skills.join(', ')}</div> : null}
-      {incident.watchers && incident.watchers.length ? <div>Watchers: {incident.watchers.map((w) => w.displayName || w.accountId).join(', ')}</div> : null}
-      {incident.assignmentRationale ? <div>Assignment: {incident.assignmentRationale}</div> : null}
-      {incident.ruleId ? <div>Routing rule: {incident.ruleId}</div> : null}
-      {incident.slaDueAt ? <div>SLA due: {incident.slaDueAt}{incident.slaMinutes != null ? ` (${incident.slaMinutes}m)` : ''}</div> : null}
-      <div>First seen: {(correlation && correlation.firstSeen) || incident.firstSeen || '—'}</div>
-      <div>Last seen: {incident.lastSeen || '—'}</div>
+    <div style={{ fontSize: 13, color: palette.text, lineHeight: 1.5 }}>
+      {row('Service', <strong>{incident.assetId}</strong>)}
+      {row('State', `${incident.state || '—'}${incident.triage ? ' · triage (no owner mapped)' : ''}`)}
+      {row('Severity', incident.severity || 'unspecified')}
+      {row('Owner', personName(incident) || (incident.triage ? 'Unmapped — triage' : 'Unassigned'))}
+      {row('Team', incident.teamRef)}
+      {row('Group', incident.assigneeGroup)}
+      {row('Skills', incident.skills && incident.skills.length ? incident.skills.join(', ') : null)}
+      {row('Watchers', watcherNames.length ? watcherNames.join(', ') : null)}
+      {row('Assignment', incident.assignmentRationale)}
+      {row('Routing', incident.ruleId || incident.routingRationale)}
+      {row('SLA due', incident.slaDueAt ? `${fmtDate(incident.slaDueAt)}${incident.slaMinutes != null ? ` (${incident.slaMinutes}m target)` : ''}` : null)}
+      {row('First signal', fmtDate((correlation && correlation.firstSeen) || incident.firstSeen))}
+      {row('Latest signal', fmtDate(incident.lastSeen))}
+      {row('Signal', incident.signalType ? incident.signalType.replace(/_/g, ' ') : null)}
     </div>
   );
 }
@@ -341,19 +534,29 @@ function Approvals({ issueKey, proposal, setProposal, actionMsg, setActionMsg })
     }
   };
 
+  const executed = proposal && proposal.status === 'executed';
+  const expired = proposal && proposal.status === 'expired';
+  const approveDisabled = !proposal || executed || expired;
   return (
     <div>
       {proposal ? (
-        <div style={{ fontSize: 13 }}>
-          Proposal <code>{proposal.proposalId}</code> — status {proposal.status}
+        <div style={{ fontSize: 13, display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+          <span>
+            Proposal <code>{proposal.proposalId}</code>
+          </span>
+          <span style={chip(proposal.status, executed ? palette.success : expired ? palette.danger : palette.warning)}>
+            {executed ? 'approved & executed' : proposal.status}
+          </span>
         </div>
       ) : (
-        <div style={{ fontSize: 13, color: palette.subtle }}>No pending proposals.</div>
+        <div style={{ fontSize: 13, color: palette.subtle }}>No remediation proposal yet. Propose one and a human approves it before anything is created in Jira.</div>
       )}
       <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
-        <button style={button(false)} onClick={propose}>Propose remediation</button>
-        <button style={button(true)} onClick={approve} disabled={!proposal}>
-          Approve &amp; create linked remediation
+        <button style={button(false)} onClick={propose} disabled={proposal && proposal.status === 'pending'}>
+          Propose remediation
+        </button>
+        <button style={button(true)} onClick={approve} disabled={approveDisabled}>
+          {executed ? 'Remediation created ✓' : expired ? 'Proposal expired — propose a new one' : 'Approve & create linked remediation'}
         </button>
       </div>
       {actionMsg ? <div style={{ fontSize: 12, color: palette.subtle, marginTop: 6 }}>{actionMsg}</div> : null}
@@ -403,7 +606,7 @@ function DetailsDrawer({ node, observations, onClose }) {
         <dl style={{ margin: 0, fontSize: 13, lineHeight: 1.6 }}>
           <dt style={{ color: palette.subtle }}>Provenance</dt><dd style={{ margin: '0 0 6px' }}>{meta.provenance || '—'}</dd>
           <dt style={{ color: palette.subtle }}>Basis</dt><dd style={{ margin: '0 0 6px' }}>{meta.basis || '—'}</dd>
-          <dt style={{ color: palette.subtle }}>Freshness</dt><dd style={{ margin: '0 0 6px' }}>{meta.freshness || meta.lastVerifiedAt || '—'}</dd>
+          <dt style={{ color: palette.subtle }}>Freshness</dt><dd style={{ margin: '0 0 6px' }}>{fmtDate(meta.freshness || meta.lastVerifiedAt)}</dd>
           <dt style={{ color: palette.subtle }}>Observed status</dt><dd style={{ margin: '0 0 6px' }}>{meta.observedStatus ?? '—'}</dd>
           <dt style={{ color: palette.subtle }}>Observation summary</dt><dd style={{ margin: 0 }}>{meta.observationSummary || '—'}</dd>
         </dl>
@@ -414,7 +617,7 @@ function DetailsDrawer({ node, observations, onClose }) {
           observations.slice(0, 6).map((obs) => (
             <div key={obs.id} style={{ borderTop: `1px solid ${palette.border}`, paddingTop: 8, marginTop: 8 }}>
               <div style={{ fontSize: 13 }}>
-                <strong>{obs.kind}</strong> <span style={{ color: palette.subtle }}>{obs.observedAt || obs.fetchedAt || ''}</span>
+                <strong>{obs.kind}</strong> <span style={{ color: palette.subtle }}>{fmtDate(obs.observedAt || obs.fetchedAt)}</span>
               </div>
               <div style={{ fontSize: 13 }}>{obs.summary}</div>
               <pre style={{ margin: '6px 0 0', padding: 8, background: palette.sunken, borderRadius: 6, fontSize: 11, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
@@ -434,8 +637,9 @@ function TaskPlan({ tasks, onApprove }) {
   if (!tasks || !tasks.length) {
     return <div style={{ fontSize: 13, color: palette.subtle }}>No follow-up tasks configured for this incident.</div>;
   }
+  const statusLabel = { created: 'Created', 'pending-approval': 'Needs your approval', failed: 'Failed', skipped: 'Skipped' };
   return (
-    <ul style={{ margin: 0, paddingLeft: 16 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       {tasks.map((task) => {
         const color =
           task.status === 'created'
@@ -446,23 +650,33 @@ function TaskPlan({ tasks, onApprove }) {
                 ? palette.danger
                 : palette.disabled;
         return (
-          <li key={task.templateKey} style={{ marginBottom: 10 }}>
-            <div>
-              <strong>{task.summary}</strong>{' '}
-              <span style={chip(task.status, color)}>{task.status}</span>
+          <div
+            key={task.templateKey}
+            style={{
+              border: `1px solid ${task.status === 'pending-approval' ? palette.warning : palette.border}`,
+              borderLeft: `3px solid ${color}`,
+              borderRadius: 8,
+              padding: '8px 10px',
+              background: task.status === 'pending-approval' ? '#FFFAE6' : palette.canvas,
+            }}
+          >
+            <div style={{ display: 'flex', gap: 6, alignItems: 'flex-start', justifyContent: 'space-between' }}>
+              <strong style={{ fontSize: 13 }}>{task.summary}</strong>
+              <span style={chip(statusLabel[task.status] || task.status, color)}>{statusLabel[task.status] || task.status}</span>
+            </div>
+            <div style={{ fontSize: 12, color: palette.subtle, marginTop: 3 }}>
+              {[task.role ? `Owner: ${task.role}` : null, task.requiresApproval ? 'Human approval required' : 'Created automatically']
+                .filter(Boolean)
+                .join(' · ')}
             </div>
             <div style={{ fontSize: 12, color: palette.subtle }}>
-              {task.role ? `role: ${task.role} · ` : ''}
-              {task.requiresApproval ? 'requires human approval' : 'auto task'} · template {task.templateKey}
-            </div>
-            <div style={{ fontSize: 12, color: palette.subtle }}>
-              assignee: {task.assigneeDisplayName || task.assigneeAccountId || 'unassigned'}
-              {task.assigneeGroup ? ` · group: ${task.assigneeGroup}` : ''}
-              {task.skills && task.skills.length ? ` · skills: ${task.skills.join(', ')}` : ''}
+              {task.assigneeDisplayName ? `Assignee: ${task.assigneeDisplayName}` : 'Assignee: unassigned'}
+              {task.assigneeGroup ? ` · ${task.assigneeGroup}` : ''}
+              {task.skills && task.skills.length ? ` · ${task.skills.join(', ')}` : ''}
             </div>
             {task.rationale ? <div style={{ fontSize: 12, color: palette.subtle }}>{task.rationale}</div> : null}
             {task.error ? <div style={{ fontSize: 12, color: palette.danger }}>{task.error}</div> : null}
-            <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
+            <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
               {task.status === 'created' && task.issueKey ? (
                 <button style={button(false)} onClick={() => router.open({ target: 'issue', issueKey: task.issueKey })}>
                   Open {task.issueKey}
@@ -474,10 +688,10 @@ function TaskPlan({ tasks, onApprove }) {
                 </button>
               ) : null}
             </div>
-          </li>
+          </div>
         );
       })}
-    </ul>
+    </div>
   );
 }
 
@@ -626,7 +840,7 @@ export default function App() {
       {data.demo ? <span style={chip('Demo data', palette.warning)}>Demo data</span> : null}
       {incident ? (
         <span style={{ fontSize: 13, color: palette.subtle }}>
-          {incident.assetId} &middot; owner: {incident.ownerAccountId || 'unmapped'} &middot; {incident.occurrenceCount} observation(s)
+          {incident.assetId} &middot; {(data.briefing && data.briefing.owner.name) || (data.briefing && data.briefing.owner.teamRef) || 'unmapped'} &middot; {incident.occurrenceCount} {incident.occurrenceCount === 1 ? 'observation' : 'observations'}
         </span>
       ) : (
         <span style={{ fontSize: 13, color: palette.subtle }}>No SignalGraph incident linked to this issue.</span>
@@ -678,25 +892,36 @@ export default function App() {
     return (
       <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', fontFamily: 'system-ui, sans-serif', color: palette.text, background: palette.sunken }}>
         {header}
+        <div style={{ padding: '12px 16px 0' }}>
+          <Briefing briefing={data.briefing} demo={data.demo} />
+        </div>
         <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
           <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: 0, background: palette.canvas }}>
             <div style={{ padding: '8px 16px 0' }}>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <strong style={{ fontSize: 13 }}>Impact graph</strong>
+                <span style={{ fontSize: 12, color: palette.subtle }}>Click a node for its evidence and freshness. Solid = observed/configured · dashed = inferred.</span>
+              </div>
               {graphStatusLine}
               {toolbar}
             </div>
             {workspaceBody}
           </div>
-          <aside style={{ width: 360, borderLeft: `1px solid ${palette.border}`, overflow: 'auto', padding: 16, background: palette.canvas, boxSizing: 'border-box' }}>
-            <DemoScope scope={data.demoScope} />
-            <Section title="Incident" compact><IncidentSummary data={data} /></Section>
-            <Section title="Evidence" compact><EvidenceList evidence={evidence} observations={observations} /></Section>
+          <aside style={{ width: 380, borderLeft: `1px solid ${palette.border}`, overflow: 'auto', padding: 16, background: palette.canvas, boxSizing: 'border-box' }}>
+            <Section title="Evidence — why we believe this" compact><EvidenceList evidence={evidence} observations={observations} /></Section>
+            <div id="sg-tasks" style={{ scrollMarginTop: 12 }}>
+              <Section title="Follow-up tasks" compact>
+                <TaskPlan tasks={data.tasks} onApprove={approveTask} />
+              </Section>
+            </div>
+            <Section title="Details" compact><IncidentSummary data={data} /></Section>
             <Section title="Timeline" compact>
-              <div style={{ fontSize: 13, color: palette.subtle }}>
-                First seen {(correlation && correlation.firstSeen) || (incident && incident.firstSeen) || '—'} &middot; last seen {incident && incident.lastSeen ? incident.lastSeen : '—'}
+              <div style={{ fontSize: 13, color: palette.subtle, lineHeight: 1.6 }}>
+                {(data.briefing && data.briefing.timeline || []).map((t) => (
+                  <div key={t.label}>{t.label}: {fmtDate(t.at)}</div>
+                ))}
+                {!(data.briefing && data.briefing.timeline || []).length ? '—' : null}
               </div>
-            </Section>
-            <Section title="Follow-up tasks" compact>
-              <TaskPlan tasks={data.tasks} onApprove={approveTask} />
             </Section>
             <Section title="Approvals" compact>
               <Approvals
@@ -719,7 +944,9 @@ export default function App() {
       {header}
       {incident ? (
         <>
-          <DemoScope scope={data.demoScope} />
+          <div style={{ marginTop: 12 }}>
+            <Briefing briefing={data.briefing} demo={data.demo} compact />
+          </div>
           <Section title="Incident summary"><IncidentSummary data={data} /></Section>
           <Section title="Context graph (provenance per node)">
             {graphStatusLine}
@@ -731,9 +958,11 @@ export default function App() {
             )}
           </Section>
           <Section title="Evidence"><EvidenceList evidence={evidence} observations={observations} /></Section>
-          <Section title="Follow-up tasks">
-            <TaskPlan tasks={data.tasks} onApprove={approveTask} />
-          </Section>
+          <div id="sg-tasks" style={{ scrollMarginTop: 12 }}>
+            <Section title="Follow-up tasks">
+              <TaskPlan tasks={data.tasks} onApprove={approveTask} />
+            </Section>
+          </div>
           <Section title="Approvals">
             <Approvals
               issueKey={issueKey}
