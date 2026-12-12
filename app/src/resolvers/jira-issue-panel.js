@@ -2,6 +2,10 @@ import Resolver from '@forge/resolver';
 import { getIncidentContext } from '../lib/explorer';
 import { approveProposal, createProposal } from '../lib/approvals';
 import { getProposal } from '../lib/repo';
+import * as repo from '../lib/repo';
+import api, { route } from '@forge/api';
+import { getBoard } from '../lib/board';
+import { decideVerification } from '../lib/verification.mjs';
 import { currentUserCanViewIssue } from '../lib/authz';
 
 const resolver = new Resolver();
@@ -46,6 +50,53 @@ resolver.define('approveProposal', async (req) => {
   if (!proposal || !(await currentUserCanViewIssue(proposal.issueKey))) throw new Error('forbidden');
   const actorAccountId = (req && req.context && req.context.accountId) || null;
   return approveProposal(proposalId, { actorAccountId });
+});
+
+
+// Simple board for the project-page landing view (no issue selected).
+resolver.define('getBoard', async (req) => {
+  return getBoard();
+});
+
+// Drag a board card between columns: transitions the Jira issue as the
+// signed-in user. Moving an INCIDENT to Done is gated by monitoring
+// verification — without a recovery signal the move is refused with guidance.
+resolver.define('transitionIssueCard', async (req) => {
+  const payload = (req && req.payload) || {};
+  const issueKey = payload.issueKey;
+  const kind = payload.kind || 'incident';
+  const targetCategory = payload.targetCategory;
+  if (!issueKey || !['todo', 'inprogress', 'done'].includes(targetCategory)) {
+    return { ok: false, error: 'invalid_request' };
+  }
+  if (!(await currentUserCanViewIssue(issueKey))) return { ok: false, error: 'forbidden' };
+
+  if (kind === 'incident' && targetCategory === 'done') {
+    const incident = await repo.getIncident(issueKey);
+    if (incident) {
+      const correlation = incident.fingerprint ? await repo.getCorrelation(incident.fingerprint) : null;
+      const decision = decideVerification({ incident, correlation });
+      if (decision.action === 'reopen') {
+        return { ok: false, refused: true, reason: decision.reason, detail: decision.detail, reopenNumber: decision.reopenNumber };
+      }
+    }
+  }
+
+  const listRes = await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}/transitions`);
+  if (!listRes.ok) return { ok: false, error: `transitions_unavailable:${listRes.status}` };
+  const listJson = await listRes.json().catch(() => ({}));
+  const transitions = listJson.transitions || [];
+  const preferred = { todo: ['to do'], inprogress: ['in progress'], done: ['done', 'closed', 'resolved'] }[targetCategory] || [];
+  const target =
+    transitions.find((tr) => tr.to && preferred.includes(String(tr.to.name || '').toLowerCase())) ||
+    transitions.find((tr) => tr.to && tr.to.statusCategory && tr.to.statusCategory.key === (targetCategory === 'inprogress' ? 'indeterminate' : targetCategory));
+  if (!target) return { ok: false, error: 'no_transition_to_column' };
+  const res = await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}/transitions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ transition: { id: target.id } }),
+  });
+  return { ok: res.ok, statusCode: res.status, statusName: target.to && target.to.name };
 });
 
 export const handler = resolver.getDefinitions();

@@ -212,6 +212,7 @@ export function deriveBriefing({ incident, correlation, tasks, demoScope, graph,
       firstSeen,
       lastSeen,
       occurrenceCount,
+      verificationReopens: Number(incident && incident.verificationReopens) || 0,
       ageMinutes,
     },
     affected: {

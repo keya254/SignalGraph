@@ -34,3 +34,17 @@ test('non-SignalGraph issues are ignored', () => {
   assert.equal(decideVerification({}).action, 'ignore');
   assert.equal(decideVerification().action, 'ignore');
 });
+
+test('second premature Done gets a stronger confirm-first warning', () => {
+  const first = decideVerification({ incident: { key: 'SMAD-1', assetId: 'smartad-screen-01' }, correlation: { state: 'open' } });
+  assert.equal(first.reopenNumber, 1);
+  assert.doesNotMatch(first.detail, /reopen #2/);
+  const second = decideVerification({
+    incident: { key: 'SMAD-1', assetId: 'smartad-screen-01', verificationReopens: 1 },
+    correlation: { state: 'open' },
+  });
+  assert.equal(second.reopenNumber, 2);
+  assert.match(second.detail, /reopen #2/);
+  assert.match(second.detail, /confirm the basics first/);
+  assert.match(second.detail, /proof-of-play counting resumed/);
+});

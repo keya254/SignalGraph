@@ -1,6 +1,6 @@
 import * as repo from './lib/repo';
 import { decideVerification } from './lib/verification.mjs';
-import { addComment, syncIssueStatusForIncidentState } from './lib/jiraIssues';
+import { addComment, getIssueStatus, syncIssueStatusForIncidentState } from './lib/jiraIssues';
 
 // Jira Automation webhook target: when a human transitions a SignalGraph
 // incident to Done, Jira sends {issueKey, toStatus} here (with the
@@ -65,8 +65,37 @@ export async function trigger(event) {
   }
 
   if (decision.action === 'reopen') {
+    const reopenNumber = decision.reopenNumber || (Number(incident.verificationReopens) || 0) + 1;
+    await repo.putIncident({
+      ...incident,
+      verificationReopens: reopenNumber,
+      lastReopenedAt: new Date().toISOString(),
+    }).catch(() => {});
     const sync = await syncIssueStatusForIncidentState(issueKey, 'investigating').catch((e) => ({ action: 'sync_failed', error: String(e) }));
     await addComment(issueKey, `SignalGraph verification: ${decision.detail} Reopened — please keep working the linked tasks; SignalGraph will clear this automatically once monitoring confirms recovery.`).catch(() => {});
+    // Interconnected work that was marked done (screen restored / heartbeat
+    // tested / proof-of-play verified) is only true if monitoring agrees —
+    // reopen any linked tasks currently sitting in Done.
+    const reopenedTasks = [];
+    const tasks = await repo.listTasks(issueKey).catch(() => []);
+    for (const task of tasks || []) {
+      if (!task || !task.issueKey) continue;
+      const st = await getIssueStatus(task.issueKey).catch(() => null);
+      if (!st || st.category !== 'done') continue;
+      const taskSync = await syncIssueStatusForIncidentState(task.issueKey, 'investigating').catch(() => null);
+      if (taskSync && taskSync.action === 'reopened') {
+        await addComment(
+          task.issueKey,
+          `Reopened by SignalGraph verification of ${issueKey}: ${decision.detail} This task was marked done, but monitoring has not confirmed recovery yet — please re-check it.`
+        ).catch(() => {});
+        await repo.putTask({
+          ...task,
+          reopenCount: (Number(task.reopenCount) || 0) + 1,
+          lastReopenedAt: new Date().toISOString(),
+        }).catch(() => {});
+        reopenedTasks.push(task.issueKey);
+      }
+    }
     await repo.addAudit({
       operationId: `verify-reopen-${issueKey}-${Date.now()}`,
       action: 'verify.reopened',
@@ -75,7 +104,7 @@ export async function trigger(event) {
       result: 'reopened',
       timestamp: new Date().toISOString(),
     }).catch(() => {});
-    return json(200, { action: 'reopened', issueKey, reason: decision.reason, sync });
+    return json(200, { action: 'reopened', issueKey, reason: decision.reason, reopenNumber, reopenedTasks, sync });
   }
 
   return json(200, { action: decision.action, issueKey, reason: decision.reason });
