@@ -130,7 +130,8 @@ async function ensureRunbookEvidence(incident, asset, runbookPageIdOverride) {
   if (!runbookPageId) return;
   const evidenceId = `runbook-${runbookPageId}`;
   const existing = await repo.listEvidence(incident.key);
-  if (existing.some((e) => e && e.id === evidenceId)) return;
+  // Always re-fetch so a renamed/moved runbook page propagates its current
+  // title instead of a stale cached summary (routing runs per alert, not per heartbeat).
   try {
     const res = await api
       .asApp()
