@@ -4,7 +4,7 @@
 **Tagline:** From signal to context. From context to action.
 **Repo:** https://github.com/keya254/SignalGraph
 **App:** Forge app `signalgraph` (`cfc29081-e319-4da1-9121-0c2ea0db69bf`)
-**Demo site:** https://one-atlas-fwzl.atlassian.net (AquaFlow: Jira project `AQF`; spaces `AQIOT`, `AQMOB`, `AQWEB`, `AQHW`, `AQBILL`, `AQCARE`; runbook page `3473409`)
+**Demo site:** https://one-atlas-fwzl.atlassian.net (SmartAd Media demo on Jira project `AQF`; runbook page `3473409`)
 
 ---
 
@@ -48,18 +48,18 @@ Flow (Vite), Atlassian UI Kit, Zod, native `rovo:agent` + `action`.
    node/edge is labelled observed, configured or inferred with provenance, basis and last-verified
    time (plus an accessible list view), and Confluence runbook evidence. Click **Open full incident**
    for the full-page workspace (fit-to-view, search, list view, node details drawer).
-4. Back on Operations, open **AquaFlow water utility demo (synthetic)** → **Lost meter cohort**. Open the new
-   incident: the meter layer is `down`, the inferred chain covers field hardware → IoT → data → billing →
-   customer care → mobile/web, per-layer AquaFlow teams are shown, and the demo banner shows affected
-   meters/buildings/accounts and billing exposure. Run **Hardware fault**, **IoT gateway outage**,
-   **Mobile app issue**, **Web portal issue**, and **Payment failures** to see each path; payments are a
-   separate chain and do not imply the meter outage caused declines.
-5. In the incident workspace/open the issue, inspect **Follow-up tasks**: auto tasks are linked and
-   approval-gated tenant communication is pending. Click **Approve & create** to create it; retries
-   reuse existing task issues rather than duplicating them. Admins can edit these rules under
-   **Routing rules**.
+4. Back on Operations, open **SmartAd Media demo (synthetic)** → **2 screens down (CBD + Airport Rd)**.
+   Two incidents appear (Kimathi Street and Mombasa Road). Open either: the briefing shows that screen
+   dark with 0 plays confirmed, the exact ads scheduled on *that* screen today (client, campaign,
+   booked plays, KES value), and downstream services honestly as working/no-signal from their own
+   signals. Run **Campaign app errors** and **Review backlog** to see submission/review monitoring.
+5. In the incident workspace, inspect **Follow-up tasks**: restore + proof-of-play tasks are created and
+   assigned to Field Operations/Monitoring, and the advertiser apology/make-good notice is pending
+   approval for Marketing Communications. Click **Approve & create** to create it. Then run
+   **Recover both screens**: incidents recover, reconciliation is created automatically, and an
+   approval-gated all-clear task appears for Marketing to confirm restoration to advertisers.
 6. **Propose remediation** → **Approve** → a linked remediation issue is created (replay-safe).
-7. In Rovo **Chat**, pick **SignalGraph Ops Analyst** → "Investigate the latest water meter incident".
+7. In Rovo **Chat**, pick **SignalGraph Ops Analyst** → "Investigate the latest screen outage".
 
 ---
 
@@ -92,12 +92,14 @@ Flow (Vite), Atlassian UI Kit, Zod, native `rovo:agent` + `action`.
   created `AQF-72`. Other connectors are planned, not implemented.
 - The incident workspace is implemented: a compact Jira issue panel with **Open full incident** and a
   dedicated full-page Custom UI `jira:projectPage` with fit-to-view, search, list view, a node detail
-  drawer, and typed node health separate from incident lifecycle. Relationships still label
-  observed vs configured vs inferred with provenance/basis/last-verified. The synthetic AquaFlow
-  demo is implemented and live-verified on the demo site (`AQF-3` meter path, `AQF-31` separate payment path).
-  Deterministic routing rules and idempotent, approval-gated follow-up tasks are implemented and
-  live-verified (`AQF-4`–`AQF-8`, reused on retry, approved `AQF-36`; payment `AQF-32`). Team assignment is
-  live-verified (`AQF-3` → Kevin Campbell / `aqf-iot`, tasks → Max Taylor/Ada Isadora/Ryan Lee/keya brian,
+  drawer, and typed node health separate from incident lifecycle. Downstream services are classified
+  by their own signals (affected / working / no signal yet) with provenance/basis/last-verified. The
+  synthetic SmartAd demo is implemented and live-verified on the demo site (two dark Nairobi screens,
+  `AQF-104`/`AQF-107`, each listing only that screen's scheduled ads and affected advertisers).
+  Deterministic routing rules and idempotent, approval-gated follow-up tasks (including recovery-only
+  advertiser all-clear tasks) are implemented and live-verified (restore/proof-of-play tasks created;
+  apology + all-clear notices pending approval). Team assignment is live-verified (`AQF-104` →
+  Kevin Campbell / `sad-field-ops`, tasks → Ryan Lee/Max Taylor/keya brian,
   watchers + skills recorded). Assignment is configured group round-robin with an optional
   availability-provider hook; it is **not** a guarantee of on-call availability. Task planning has
   partial-failure/concurrency unit coverage; a live browser pass and a Forge-runtime/Jira integration
@@ -114,7 +116,7 @@ Flow (Vite), Atlassian UI Kit, Zod, native `rovo:agent` + `action`.
 
 ## Marketplace release pack (not ready to upload)
 
-Status: core app, AquaFlow demo, provider adapters, full-page workspace, routing rules, follow-up
+Status: core app, SmartAd demo, provider adapters, full-page workspace, routing rules, follow-up
 tasks, gateway reliability and group assignment are implemented and deploy-verified. Live validation
 done for: real Alertmanager (`AQF-65`), Grafana-signed payload (`AQF-72`), gateway→live Forge
 (`AQF-43`), and install/upgrade/uninstall on a second site (`sgraph`, same org). **Do not
@@ -180,7 +182,7 @@ headers, logs, telemetry and secrets are not stored as incident evidence.
 
 ### Screenshots / listing assets to capture
 
-1. Operations dashboard with the AquaFlow demo buttons and live incidents.
+1. Operations dashboard with the SmartAd demo buttons and live incidents.
 2. Compact Jira issue panel with **Open full incident**.
 3. Full-page workspace: graph fit to viewport + demo scope banner.
 4. Node details drawer showing health/provenance/freshness/observations.
@@ -200,7 +202,7 @@ data-retention/flow disclosure, and scope justifications above.
 - [x] Uninstall from `sgraph`; installation removed (app data lifecycle still to confirm on a separate org).
 - [x] Real Alertmanager webhook delivered (`AQF-65`); Grafana-signed payload delivered (`AQF-72`).
 - [x] Signed gateway delivery to live Forge (`AQF-43`); gateway dead-letter/spool tested locally.
-- [x] Routing rules + linked tasks + approval-gated task + duplicate reuse verified (`AQF-3`–`AQF-8`, `AQF-36`).
+- [x] Routing rules + linked tasks + approval-gated task + duplicate reuse verified (SmartAd `AQF-104`/`107` screen incidents and follow-up tasks; recovery all-clear verified).
 - [x] Group/watcher/skill assignment verified; optional availability-provider hook unit-tested.
 - [ ] Authenticated browser pass: full-page workspace, routing admin, Rovo, keyboard/list view.
 - [ ] Screenshot/listing asset capture (requires the authenticated browser session).
@@ -238,7 +240,7 @@ data-retention/flow disclosure, and scope justifications above.
 | Core intake/correlation/routing/dashboard/approvals | done, live dev verified |
 | Provider adapters (Alertmanager/Grafana) | done: real Alertmanager `AQF-65`; Grafana protocol `AQF-72` |
 | Full-page workspace | deployed + payload verified; authenticated browser pass pending |
-| AquaFlow demo + routing rules + follow-up tasks | done, live dev verified; per-layer runbooks |
+| SmartAd demo + routing rules + follow-up tasks | done, live dev verified; per-screen ad schedules, recovery all-clear tasks |
 | Gateway reliability/security | done; gateway→live Forge `AQF-43`; dead-letter replay CLI implemented + unit/local-stub tested, live-entry replay unexercised |
 | Clean-tenant install/upgrade/uninstall | done on second site (same org); separate-org + data-deletion confirmation pending |
 | Task failure/concurrency harness | pure planner/executor tests; Forge-runtime/Jira integration harness pending |

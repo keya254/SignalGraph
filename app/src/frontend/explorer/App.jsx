@@ -453,6 +453,24 @@ function Briefing({ briefing, demo, compact }) {
               </div>
             ) : null}
           </div>
+        {affected.adSchedule && affected.adSchedule.length ? (
+          <div style={{ flexBasis: '100%' }}>
+            <h4 style={cardTitle}>📺 Ads scheduled on this screen today — proof-of-play is the count that matters</h4>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              {affected.adSchedule.map((ad, i) => (
+                <div key={`${ad.client || ''}-${ad.campaign || ''}-${i}`} style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'baseline', fontSize: 13, borderBottom: `1px solid ${palette.border}`, paddingBottom: 4 }}>
+                  <strong>{ad.campaign || 'Campaign'}</strong>
+                  <span style={{ color: palette.subtle }}>{ad.client}</span>
+                  <span style={chip(`${ad.playsBookedToday ?? '—'} plays booked${ad.window ? ` · ${ad.window}` : ''}`, palette.brand)}>{ad.playsBookedToday ?? '—'} plays booked</span>
+                  {ad.valueKES != null ? <span style={{ color: palette.subtle }}>KES {Number(ad.valueKES).toLocaleString()} booked value</span> : null}
+                </div>
+              ))}
+            </div>
+            <div style={{ fontSize: 11, color: palette.subtle, marginTop: 4 }}>
+              These are the advertisers to notify for this screen — from today’s schedule for this screen only, not the whole network.
+            </div>
+          </div>
+        ) : null}
         {affected.scopeFacts && affected.scopeFacts.length ? (
             <div style={{ flex: '0 1 330px', minWidth: 220 }}>
               <ScopeTiles facts={affected.scopeFacts} note={affected.scopeNote} scenarioLabel={affected.scenarioLabel} demo={demo} />

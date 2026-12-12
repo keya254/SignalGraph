@@ -89,8 +89,8 @@ const Operations = () => {
   const seedDemo = async () => {
     setLoading(true);
     try {
-      const r = await invoke('seedWaterDemo');
-      setSimMsg(`AquaFlow demo mappings ready (${r.assets.length} layers, project ${r.projectKey}).`);
+      const r = await invoke('seedSmartAdDemo');
+      setSimMsg(`SmartAd demo ready (${r.assets.length} assets: 20 Nairobi screens + campaign app + playout scheduler, project ${r.projectKey}).`);
       await load();
     } catch (e) {
       setSimMsg(`Error: ${e}`);
@@ -161,49 +161,32 @@ const Operations = () => {
         </Button>
       </Inline>
 
-      <Heading size="small">AquaFlow water utility demo (synthetic)</Heading>
+      <Heading size="small">SmartAd Media demo (synthetic) — Nairobi screens</Heading>
       <Text>
-        AquaFlow: smart meters → field hardware → IoT gateway → ingestion → readings → consumption →
-        billing → invoices → tenant ledger/care → mobile/web. Payment failures are a separate path.
+        Advertisers submit campaigns in the SmartAd app; applications are reviewed against criteria
+        (approve, or deny with the reason so the customer can fix and resubmit). Approved ads play on
+        20 screens around Nairobi; each screen reports heartbeat + proof-of-play counts.
       </Text>
       <Inline space="space.100">
-        <Button onClick={() => simulateScenario('water-meter-outage')} isDisabled={loading}>
-          Lost meter cohort
+        <Button appearance="primary" onClick={() => simulateScenario('smartad-screens-down')} isDisabled={loading}>
+          2 screens down (CBD + Airport Rd)
         </Button>
-        <Button onClick={() => simulateScenario('water-hardware-fault')} isDisabled={loading}>
-          Hardware fault
+        <Button onClick={() => simulateScenario('smartad-campaign-app-error')} isDisabled={loading}>
+          Campaign app errors
         </Button>
-        <Button onClick={() => simulateScenario('water-iot-gateway-outage')} isDisabled={loading}>
-          IoT gateway outage
+        <Button onClick={() => simulateScenario('smartad-review-backlog')} isDisabled={loading}>
+          Review backlog
         </Button>
-        <Button onClick={() => simulateScenario('water-stale-readings')} isDisabled={loading}>
-          Stale readings
-        </Button>
-        <Button onClick={() => simulateScenario('water-ingestion-error')} isDisabled={loading}>
-          Ingestion errors
-        </Button>
-        <Button onClick={() => simulateScenario('water-billing-rejections')} isDisabled={loading}>
-          Billing rejections
-        </Button>
-        <Button onClick={() => simulateScenario('water-invoice-delay')} isDisabled={loading}>
-          Invoice delay
-        </Button>
-        <Button onClick={() => simulateScenario('water-payment-failures')} isDisabled={loading}>
-          Payment failures
-        </Button>
-        <Button onClick={() => simulateScenario('water-mobile-error')} isDisabled={loading}>
-          Mobile app issue
-        </Button>
-        <Button onClick={() => simulateScenario('water-web-error')} isDisabled={loading}>
-          Web portal issue
+        <Button onClick={() => simulateScenario('smartad-scheduler-error')} isDisabled={loading}>
+          Playout scheduler errors
         </Button>
       </Inline>
       <Inline space="space.100">
-        <Button onClick={() => simulateScenario('water-meter-outage-recovery')} isDisabled={loading}>
-          Recover meter cohort
+        <Button onClick={() => simulateScenario('smartad-screens-down-recovery')} isDisabled={loading}>
+          Recover both screens
         </Button>
-        <Button onClick={() => simulateScenario('water-payment-failures-recovery')} isDisabled={loading}>
-          Recover payments
+        <Button onClick={() => simulateScenario('smartad-campaign-app-error-recovery')} isDisabled={loading}>
+          Recover campaign app
         </Button>
         <Button onClick={seedDemo} isDisabled={loading}>
           Load demo mappings
@@ -696,9 +679,9 @@ const RoutingRules = () => {
     setBusy(true);
     setError(null);
     try {
-      const config = await invoke('loadWaterDemoRules');
+      const config = await invoke('loadSmartAdDemoRules');
       setText(JSON.stringify(config, null, 2));
-      setNotice('Water demo routing rules loaded.');
+      setNotice('SmartAd demo routing rules loaded.');
     } catch (e) {
       setError(ruleError(e));
     } finally {
@@ -730,7 +713,7 @@ const RoutingRules = () => {
           Save rules
         </Button>
         <Button onClick={loadDemo} isDisabled={busy}>
-          Load water demo rules
+          Load SmartAd demo rules
         </Button>
         <Button onClick={load} isDisabled={busy}>
           Reload

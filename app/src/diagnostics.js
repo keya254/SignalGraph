@@ -31,10 +31,10 @@ export async function trigger(event) {
 
   let demoAsset;
   try {
-    demoAsset = await ensureAsset('aquaflow-payment-processor', {
+    demoAsset = await ensureAsset('smartad-screen-01', {
       projectKey: DEMO_PROJECT_KEY,
       runbookPageId: DEMO_RUNBOOK_PAGE_ID,
-      impactedServices: ['aquaflow-tenant-ledger', 'aquaflow-customer-care', 'aquaflow-mobile-app', 'aquaflow-web-portal'],
+      impactedServices: [],
     });
     if (demoAsset && !demoAsset.error && demoAsset.runbookPageId !== DEMO_RUNBOOK_PAGE_ID) {
       demoAsset = await putAsset({ ...demoAsset, runbookPageId: DEMO_RUNBOOK_PAGE_ID });

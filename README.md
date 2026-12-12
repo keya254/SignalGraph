@@ -44,29 +44,34 @@ remediation.
 5. **Propose remediation** → **Approve** → a linked remediation issue is created.
 6. **Send recovery** → incident becomes `recovered` (a later stale "open" does not reopen it).
 
-### Flagship demo: AquaFlow synthetic water utility
+### Flagship demo: SmartAd Media — digital screens around Nairobi (synthetic)
 
-The in-app **AquaFlow water utility demo (synthetic)** buttons seed `demo:true` AquaFlow layer
-mappings and send signed events through the real intake pipeline:
+The in-app **SmartAd Media demo (synthetic)** buttons seed `demo:true` SmartAd mappings and send
+signed events through the real intake pipeline. SmartAd is a digital-out-of-home advertising company:
 
-**smart-meter cohort → field hardware → IoT gateway → ingestion API → readings store → consumption
-calculation → billing run → invoice delivery → tenant ledger / customer care → mobile app / web portal**,
-plus a separate payment-processor path.
+- Advertisers submit campaigns in the **SmartAd campaign app**; applications are assigned to reviewers
+  who approve those meeting the criteria (16:9 ≤15s creative, rights cleared, budget funded, content
+  compliant, valid flight dates) or deny with the specific reason so the customer can fix and resubmit.
+- Approved ads are scheduled by the **playout scheduler** to **20 screens** around Nairobi, each with
+  monitoring hardware reporting player heartbeat and **proof-of-play counts** (ads confirmed played).
+- SignalGraph monitors all three: screen heartbeat/proof-of-play, campaign-app submission errors, and
+  review-queue backlog (oldest waiting application vs SLA).
 
-Scenarios: lost meter cohort, field hardware fault, IoT gateway outage, stale readings, ingestion
-errors, billing rejections, invoice delay, mobile app issue, web portal issue, payment failures and
-recovery variants. The explorer shows the failing layer’s health, the inferred downstream chain with
-per-layer teams and per-layer AquaFlow runbook pages, affected
-meters/buildings/accounts, billing exposure, stale/rejected/delayed/declined counts, and a **Demo data**
-banner. Payment evidence explicitly states that it is a separate path and does not prove the meter
-outage caused declines or tenant non-payment. Incidents/tasks are auto-assigned to AquaFlow departments
-(`aqf-iot`, `aqf-hardware`, `aqf-data`, `aqf-billing`, `aqf-payments`, `aqf-mobile`, `aqf-web`,
-`aqf-customer-care`) with watchers and skills.
+Flagship scenario — **2 screens down** (Kimathi Street CBD + Mombasa Road/Airport Rd): each screen gets
+its own incident assigned to **Field Operations** (`sad-field-ops`), with auto tasks to restore the
+screen and verify proof-of-play, and an approval-gated *“prepare apology and make-good notice”* for
+**Marketing Communications** (`sad-marketing-comms`). Each incident’s briefing lists only the ads
+scheduled on *that* screen today (client, campaign, booked plays, KES value) — the exact advertisers
+to notify — while other screens/app status is shown honestly as working/no-signal from their own
+signals. On recovery, Field Ops confirms the screen is live, proof-of-play reconciliation runs
+automatically, and an approval-gated *“confirm to affected advertisers that the screen is restored”*
+task is created for Marketing.
 
-Verified live on `one-atlas-fwzl.atlassian.net`: `AQF-3` (lost meter cohort, health `down`, full chain +
-runbook page `3473409`) with follow-up tasks `AQF-4`–`AQF-8`, approved tenant task `AQF-36`; hardware
-`AQF-11`, IoT `AQF-17`, mobile `AQF-23`, web `AQF-27`, and separate payment `AQF-31`. Run it from
-**Apps → SignalGraph → Operations → AquaFlow water utility demo**.
+Scenarios: 2 screens down, recover both screens, campaign app errors, review backlog, playout
+scheduler errors (+ recovery). Verified live on `one-atlas-fwzl.atlassian.net`: `AQF-104`
+(Kimathi Street, CBD) and `AQF-107` (Mombasa Road) with restore/proof-of-play tasks and pending
+advertiser-notice approvals; recovery created the all-clear and make-good reconciliation tasks. Run it
+from **Apps → SignalGraph → Operations → SmartAd Media demo**.
 
 Set the Forge variable `SG_DEMO_RUNBOOK_PAGE_ID` to a Confluence page that exists on the target site
 (default `3473409`). If the page is missing, runbook evidence is skipped rather than failing the incident.
@@ -117,11 +122,10 @@ mappings, and inferred impact with provenance and last verification. Evidence an
 bounded and redacted; the resolver checks that the signed-in user can view the Jira issue before
 returning data.
 
-Live verification: app v6.12.0 deployed to the development environment; the explorer payload (including
-the derived briefing and snake-layout graph) was checked live for `AQF-3` via diagnostics, and provider
-web-trigger endpoints respond correctly. A browser pass of the new project-page navigation remains —
-note `AQF-3` telemetry from 2026-12-07 now correctly derives as `stale`; re-run the AquaFlow scenario
-to freshen the demo.
+Live verification: app v6.15.0 deployed to the development environment; the explorer payload (including
+the derived briefing, evidence-based impact assessment and snake-layout graph) was checked live for the
+SmartAd screen incidents via diagnostics, and provider web-trigger endpoints respond correctly. A
+browser pass of the new project-page navigation remains.
 
 ### Integrations-first onboarding
 
@@ -187,10 +191,10 @@ Key modules:
 - `src/lib/jiraIssues.js` — shared Jira issue create/link/find-by-label helpers
 - `src/lib/nodeHealth.mjs` — pure typed-observation → node health/freshness derivation
 - `src/lib/demoScope.mjs` — pure demo-scope aggregation from `demo:true` observations
-- `src/lib/waterDemo.js` — synthetic AquaFlow layer mappings + idempotent seed
+- `src/lib/smartAdDemo.js` — synthetic SmartAd assets (20 Nairobi screens + campaign app + scheduler) + idempotent seed with legacy-demo purge
 - `src/lib/explorer.js` — Incident Explorer view model (graph nodes/edges + evidence)
 - `src/lib/briefing.mjs` — pure derivation of the briefing band (what happened / what's affected / start here + owner)
-- `src/lib/simulator.js` — in-app signed-event simulator (payments + water scenarios)
+- `src/lib/simulator.js` — in-app signed-event simulator (generic outage + SmartAd scenarios)
 - `src/agents/context.js` — Rovo action `get-incident-context`
 
 ---
@@ -315,22 +319,24 @@ watchers, and `skills` is recorded for Rovo/responders. Optional `SG_AVAILABILIT
 or unavailable the deterministic group round-robin is used. Even with the hook, do not claim on-call
 coverage unless the provider is verified. Rovo sees the assignee, team, skills, watchers and rationale
 in its context action. The
-demo seeds `aqf-iot`, `aqf-hardware`, `aqf-data`, `aqf-billing`, `aqf-payments`, `aqf-mobile`, `aqf-web` and
-`aqf-customer-care` and assigns incidents/tasks accordingly.
+demo seeds `sad-field-ops`, `sad-monitoring`, `sad-platform`, `sad-campaign-review` and
+`sad-marketing-comms` groups (create them on your site and add team members) and assigns
+incidents/tasks accordingly.
 
 Task templates are capped at 10 per incident. Auto tasks are created once per incident/template using
 a deterministic Jira label, so retries and duplicate observations reuse the existing issue instead of
 creating another. A template with `requiresApproval: true` (for tenant-facing or financial work)
 creates an immutable proposal instead; the workspace shows **Follow-up tasks** with status, role and
-rationale, and an **Approve & create** action for pending tasks. **Load water demo rules** seeds the
-water scenario rules without overwriting same-id operator edits.
+rationale, and an **Approve & create** action for pending tasks. Rules may also declare
+`tasksOnRecovery` templates, created only when the incident recovers (e.g. SmartAd's advertiser
+all-clear). **Load SmartAd demo rules** seeds the SmartAd scenario rules without overwriting same-id
+operator edits (legacy AquaFlow demo rules are purged on SmartAd seed).
 
-Live verification: AquaFlow meter incident `AQF-3` created follow-up tasks `AQF-4`–`AQF-8`;
-re-simulating reused the same keys; approving the tenant-communication proposal created `AQF-36`.
-The separate payment path created `AQF-31` with auto task `AQF-32` and an approval-gated customer task.
-Assignment verification: `AQF-3` was assigned to Kevin Campbell (`aqf-iot`), with tasks assigned to
-Max Taylor (`aqf-iot`), Ada Isadora (`aqf-billing`), Ryan Lee (`aqf-iot`) and keya brian
-(`aqf-customer-care`), plus group watchers and skills.
+Live verification: SmartAd screen incidents `AQF-104`/`AQF-107` created restore/proof-of-play tasks
+(`AQF-105`/`AQF-106`, `AQF-108`/`AQF-109`) assigned to Ryan Lee (`sad-field-ops`) and Max Taylor
+(`sad-monitoring`), incidents owned by Kevin Campbell (`sad-field-ops`), advertiser notices pending
+for keya brian (`sad-marketing-comms`); recovery created make-good reconciliation (`AQF-114`/`115`)
+and pending all-clear tasks.
 
 ### Diagnostics / simulator (dev helpers)
 
@@ -391,17 +397,18 @@ See [`external/gateway/README.md`](external/gateway/README.md). A customer needs
 - Forge KVS is the store; Forge SQL is not assumed.
 - Teamwork Graph requires org-admin scope grants and a persisted query registered in Query
   Builder; when unavailable the explorer shows a clearly-labelled local mapping.
-- The demo site is `https://one-atlas-fwzl.atlassian.net` (AquaFlow project `AQF`); incidents such as `AQF-3` are seeded by the in-app simulator.
+- The demo site is `https://one-atlas-fwzl.atlassian.net` (project `AQF` on the demo site; SmartAd Media is the seeded demo company); incidents such as `AQF-104`/`AQF-107` (two dark screens) are seeded by the in-app simulator.
 - Source/secret and service-mapping onboarding is implemented for Jira administrators on the global
   page. Prometheus Alertmanager and Grafana adapters are implemented, unit-tested and deployed; the
   provider endpoints were verified live with a real Alertmanager webhook (`AQF-65`) and a
   Grafana-signed payload (`AQF-72`); gateway→live Forge delivery was also verified (`AQF-43`). The
-  AquaFlow demo, per-layer runbooks, routing rules, idempotent/approval-gated tasks and task
-  partial-failure/concurrency harness are implemented and live/unit verified. Authenticated browser
+  SmartAd demo (20 Nairobi screens, per-screen ad schedules), routing rules with recovery tasks,
+  idempotent/approval-gated tasks and task partial-failure/concurrency harness are implemented and
+  live/unit verified. Authenticated browser
   navigation and screenshots still need validation.
   Additional connectors remain planned. Task creation relies on deterministic-label dedupe rather
   than an atomic claim; the pure task planner has partial-failure/concurrency unit coverage
-  (`npm test`, 33 tests), but a Forge-runtime/Jira integration harness is still pending.
+  (`npm test`, 43 tests), but a Forge-runtime/Jira integration harness is still pending.
   Assignment uses Jira group membership (requires `manage:jira-configuration`) with round-robin
   selection and watchers; an optional availability-provider hook can filter members, but no on-call
   provider has been live-validated. Marketplace upload is blocked on its release gate.

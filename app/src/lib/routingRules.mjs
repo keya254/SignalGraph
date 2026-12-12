@@ -36,6 +36,7 @@ const MatchSchema = z
     source: z.string().trim().max(100).optional(),
     environment: z.string().trim().max(50).optional(),
     severityIn: z.array(z.string().trim().max(50)).max(10).optional(),
+    signalTypes: z.array(z.string().trim().max(100)).max(20).optional(),
   })
   .strict();
 
@@ -68,6 +69,7 @@ export const RoutingRuleSchema = z
     match: MatchSchema.default({}),
     route: RouteSchema.default({}),
     tasks: z.array(TaskTemplateSchema).max(MAX_TASK_TEMPLATES).default([]),
+    tasksOnRecovery: z.array(TaskTemplateSchema).max(MAX_TASK_TEMPLATES).default([]),
     demo: z.boolean().optional(),
   })
   .strict();
@@ -105,6 +107,9 @@ export function ruleMatches(rule, event, asset) {
   }
   if (match.source && !matchesPattern(event && event.source, match.source)) return false;
   if (match.environment && !matchesPattern(event && event.environment, match.environment)) return false;
+  if (Array.isArray(match.signalTypes) && match.signalTypes.length) {
+    if (!match.signalTypes.some((pattern) => matchesPattern(event && event.signalType, pattern))) return false;
+  }
   if (Array.isArray(match.severityIn) && match.severityIn.length) {
     const severity = String((event && event.severity) || '').toLowerCase();
     if (!match.severityIn.map((s) => String(s).toLowerCase()).includes(severity)) return false;
@@ -154,6 +159,7 @@ export function resolveRouteFromRules(rules, event, asset) {
     runbookPageId: route.runbookPageId || (asset && asset.runbookPageId) || null,
     slaMinutes: route.slaMinutes ?? null,
     tasks: normalizeTaskTemplates(matched && matched.tasks),
+    tasksOnRecovery: normalizeTaskTemplates(matched && matched.tasksOnRecovery),
     matched: Boolean(matched),
   };
 }
@@ -163,127 +169,62 @@ export function taskLabel(incidentKey, templateKey) {
   return raw.replace(/[^a-z0-9_-]/g, '-').replace(/-+/g, '-').slice(0, 200);
 }
 
-export const WATER_DEMO_RULES = [
+export const SMARTAD_DEMO_RULES = [
   {
-    id: 'aquaflow-meter-path',
+    id: 'smartad-screen-down',
     enabled: true,
     priority: 10,
     demo: true,
-    match: { serviceIn: ['aquaflow-meter-cohort-7'], environment: 'production' },
-    route: { projectKey: DEMO_PROJECT_KEY, teamRef: 'Meter Operations', slaMinutes: 60 },
+    match: { service: 'smartad-screen-*', environment: 'production' },
+    route: { projectKey: DEMO_PROJECT_KEY, teamRef: 'Field Operations', slaMinutes: 60 },
     tasks: [
-      { key: 'restore-connectivity', summary: 'Restore smart-meter cohort connectivity', role: 'Meter Operations' },
-      { key: 'inspect-field-hardware', summary: 'Inspect field hardware and gateways', role: 'Field Hardware' },
-      { key: 'validate-iot-connectivity', summary: 'Validate IoT gateway connectivity', role: 'IoT Connectivity' },
-      { key: 'validate-readings', summary: 'Validate readings and replay missing data', role: 'Platform Data' },
-      { key: 'reconcile-billing', summary: 'Reconcile the affected AquaFlow billing run', role: 'Billing Operations' },
-      { key: 'tenant-communication', summary: 'Prepare AquaFlow tenant communication', role: 'Customer Care', requiresApproval: true },
+      { key: 'restore-screen', summary: 'Restore screen display and player heartbeat', role: 'Field Operations', description: 'Attend the screen, restore power/display and player heartbeat. Confirm with monitoring that proof-of-play counting resumes.' },
+      { key: 'verify-proof-of-play', summary: 'Verify proof-of-play counting has resumed', role: 'Monitoring & Proof-of-Play' },
+      { key: 'prepare-advertiser-notice', summary: 'Prepare apology and make-good notice for affected advertisers', role: 'Marketing Communications', requiresApproval: true, description: 'Draft using the ads scheduled on this screen today (see incident evidence). Do not send until approved by a human.' },
+    ],
+    tasksOnRecovery: [
+      { key: 'advertiser-all-clear', summary: 'Confirm to affected advertisers that the screen is restored', role: 'Marketing Communications', requiresApproval: true, description: 'Send only after Field Operations confirms the screen is live and proof-of-play has resumed. Reference make-good plays for the downtime window.' },
+      { key: 'reconcile-make-good-plays', summary: 'Reconcile make-good plays for missed ads', role: 'Monitoring & Proof-of-Play', description: 'Compare booked vs confirmed plays for the outage window and credit/schedule make-good plays per client agreements.' },
     ],
   },
   {
-    id: 'aquaflow-hardware-path',
+    id: 'smartad-campaign-app-errors',
     enabled: true,
     priority: 10,
     demo: true,
-    match: { serviceIn: ['aquaflow-field-hardware'], environment: 'production' },
-    route: { projectKey: DEMO_PROJECT_KEY, teamRef: 'Field Hardware', slaMinutes: 60 },
+    match: { serviceIn: ['smartad-campaign-app'], signalTypes: ['application_errors', 'application_outage'], environment: 'production' },
+    route: { projectKey: DEMO_PROJECT_KEY, teamRef: 'Platform Engineering', slaMinutes: 60 },
     tasks: [
-      { key: 'inspect-field-hardware', summary: 'Inspect and replace faulty field hardware', role: 'Field Hardware' },
-      { key: 'validate-iot-connectivity', summary: 'Validate IoT gateway connectivity', role: 'IoT Connectivity' },
-      { key: 'restore-connectivity', summary: 'Verify meter cohort recovery', role: 'Meter Operations' },
+      { key: 'restore-submissions', summary: 'Restore campaign submission and payment API', role: 'Platform Engineering' },
+      { key: 'verify-submission-flow', summary: 'Verify advertisers can submit and pay end-to-end', role: 'Platform Engineering' },
+      { key: 'prepare-customer-notice', summary: 'Prepare notice for advertisers blocked from submitting', role: 'Marketing Communications', requiresApproval: true },
+    ],
+    tasksOnRecovery: [
+      { key: 'confirm-submissions-recovered', summary: 'Confirm submissions recovered and notify affected advertisers', role: 'Marketing Communications', requiresApproval: true },
     ],
   },
   {
-    id: 'aquaflow-iot-path',
+    id: 'smartad-review-backlog',
+    enabled: true,
+    priority: 11,
+    demo: true,
+    match: { serviceIn: ['smartad-campaign-app'], signalTypes: ['review_backlog'], environment: 'production' },
+    route: { projectKey: DEMO_PROJECT_KEY, teamRef: 'Campaign Review', slaMinutes: 120 },
+    tasks: [
+      { key: 'assign-reviewers', summary: 'Assign waiting campaign applications to reviewers', role: 'Campaign Review', description: 'Approve applications that meet criteria; deny others with the specific reason so the customer can fix and resubmit.' },
+      { key: 'notify-applicants-sla', summary: 'Notify applicants whose review breached the SLA', role: 'Marketing Communications', requiresApproval: true },
+    ],
+  },
+  {
+    id: 'smartad-scheduler-errors',
     enabled: true,
     priority: 10,
     demo: true,
-    match: { serviceIn: ['aquaflow-iot-gateway'], environment: 'production' },
-    route: { projectKey: DEMO_PROJECT_KEY, teamRef: 'IoT Connectivity', slaMinutes: 60 },
+    match: { serviceIn: ['smartad-playout-scheduler'], environment: 'production' },
+    route: { projectKey: DEMO_PROJECT_KEY, teamRef: 'Playout Scheduling', slaMinutes: 60 },
     tasks: [
-      { key: 'validate-iot-connectivity', summary: 'Restore IoT gateway connectivity', role: 'IoT Connectivity' },
-      { key: 'validate-ingestion', summary: 'Validate ingestion after gateway recovery', role: 'Platform Ingestion' },
-      { key: 'restore-connectivity', summary: 'Verify meter fleet heartbeat', role: 'Meter Operations' },
-    ],
-  },
-  {
-    id: 'aquaflow-data-path',
-    enabled: true,
-    priority: 15,
-    demo: true,
-    match: {
-      serviceIn: ['aquaflow-ingestion-api', 'aquaflow-readings-store', 'aquaflow-consumption-calc'],
-      environment: 'production',
-    },
-    route: { projectKey: DEMO_PROJECT_KEY, teamRef: 'Platform Ingestion', slaMinutes: 90 },
-    tasks: [
-      { key: 'validate-ingestion', summary: 'Validate AquaFlow ingestion pipeline', role: 'Platform Ingestion' },
-      { key: 'validate-readings', summary: 'Validate readings and replay missing data', role: 'Platform Data' },
-      { key: 'recalculate-consumption', summary: 'Recalculate consumption for affected meters', role: 'Billing Platform' },
-      { key: 'reconcile-billing', summary: 'Check billing impact', role: 'Billing Operations' },
-    ],
-  },
-  {
-    id: 'aquaflow-billing-path',
-    enabled: true,
-    priority: 15,
-    demo: true,
-    match: {
-      serviceIn: ['aquaflow-billing-run', 'aquaflow-invoice-delivery', 'aquaflow-tenant-ledger'],
-      environment: 'production',
-    },
-    route: { projectKey: DEMO_PROJECT_KEY, teamRef: 'Billing Operations', slaMinutes: 90 },
-    tasks: [
-      { key: 'reconcile-billing', summary: 'Reconcile rejected AquaFlow billing records', role: 'Billing Operations' },
-      { key: 'validate-invoices', summary: 'Validate invoice delivery', role: 'Billing Communications' },
-      { key: 'tenant-communication', summary: 'Prepare affected-tenant communication', role: 'Customer Care', requiresApproval: true },
-    ],
-  },
-  {
-    id: 'aquaflow-payment-path',
-    enabled: true,
-    priority: 10,
-    demo: true,
-    match: { serviceIn: ['aquaflow-payment-processor'], environment: 'production' },
-    route: { projectKey: DEMO_PROJECT_KEY, teamRef: 'Payments Operations', slaMinutes: 60 },
-    tasks: [
-      { key: 'verify-settlement', summary: 'Verify AquaFlow payment settlement', role: 'Payments Operations' },
-      { key: 'customer-payment-comms', summary: 'Prepare customer payment communication', role: 'Customer Care', requiresApproval: true },
-    ],
-  },
-  {
-    id: 'aquaflow-mobile-path',
-    enabled: true,
-    priority: 20,
-    demo: true,
-    match: { serviceIn: ['aquaflow-mobile-app'], environment: 'production' },
-    route: { projectKey: DEMO_PROJECT_KEY, teamRef: 'Mobile App', slaMinutes: 120 },
-    tasks: [
-      { key: 'validate-mobile-app', summary: 'Validate the AquaFlow mobile app', role: 'Mobile App' },
-      { key: 'prepare-customer-bulletin', summary: 'Prepare customer bulletin', role: 'Customer Care', requiresApproval: true },
-    ],
-  },
-  {
-    id: 'aquaflow-web-path',
-    enabled: true,
-    priority: 20,
-    demo: true,
-    match: { serviceIn: ['aquaflow-web-portal'], environment: 'production' },
-    route: { projectKey: DEMO_PROJECT_KEY, teamRef: 'Web Portal', slaMinutes: 120 },
-    tasks: [
-      { key: 'validate-web-portal', summary: 'Validate the AquaFlow web portal', role: 'Web Portal' },
-      { key: 'prepare-customer-bulletin', summary: 'Prepare customer bulletin', role: 'Customer Care', requiresApproval: true },
-    ],
-  },
-  {
-    id: 'aquaflow-care-path',
-    enabled: true,
-    priority: 20,
-    demo: true,
-    match: { serviceIn: ['aquaflow-customer-care'], environment: 'production' },
-    route: { projectKey: DEMO_PROJECT_KEY, teamRef: 'Customer Care', slaMinutes: 120 },
-    tasks: [
-      { key: 'prepare-customer-bulletin', summary: 'Prepare AquaFlow customer bulletin', role: 'Customer Care', requiresApproval: true },
+      { key: 'restore-scheduling', summary: 'Restore playout scheduling and screen content push', role: 'Playout Scheduling' },
+      { key: 'verify-screen-content', summary: 'Verify every screen received the current playlist', role: 'Monitoring & Proof-of-Play' },
     ],
   },
 ];
@@ -294,7 +235,7 @@ export function mergeDemoRules(existingRules) {
   for (const rule of existingRules || []) {
     if (rule && rule.id && !byId.has(rule.id)) byId.set(rule.id, rule);
   }
-  for (const rule of WATER_DEMO_RULES) {
+  for (const rule of SMARTAD_DEMO_RULES) {
     if (!byId.has(rule.id)) byId.set(rule.id, rule);
   }
   return Array.from(byId.values());

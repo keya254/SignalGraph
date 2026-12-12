@@ -4,7 +4,7 @@ import { key } from './keys';
 import {
   EMPTY_ROUTING_CONFIG,
   RoutingConfigSchema,
-  WATER_DEMO_RULES,
+  SMARTAD_DEMO_RULES,
   mergeDemoRules,
 } from './routingRules.mjs';
 import { DEMO_RUNBOOK_PAGE_ID } from './demoConfig.mjs';
@@ -48,22 +48,25 @@ export async function saveRoutingConfigText(text, actorAccountId) {
   return result.data;
 }
 
-export async function ensureWaterRoutingRules(actorAccountId) {
+export async function ensureSmartAdRoutingRules(actorAccountId) {
   const current = await getRoutingConfig();
-  const demoById = Object.fromEntries(WATER_DEMO_RULES.map((rule) => [rule.id, rule]));
-  const merged = mergeDemoRules(current.rules).map((rule) => {
+  const demoById = Object.fromEntries(SMARTAD_DEMO_RULES.map((rule) => [rule.id, rule]));
+  const withoutLegacy = current.rules.filter((rule) => !(rule && typeof rule.id === 'string' && rule.id.startsWith('aquaflow-')));
+  const merged = mergeDemoRules(withoutLegacy).map((rule) => {
     const demo = demoById[rule.id];
     if (!demo) return rule;
-    const existingTasks = Array.isArray(rule.tasks) ? rule.tasks : [];
-    const tasks = demo.tasks.map((template) => {
-      const existing = existingTasks.find((task) => task.key === template.key);
-      return existing ? { ...template, ...existing } : template;
-    });
+    const mergeTemplates = (demoTemplates, existingTemplates) =>
+      (demoTemplates || []).map((template) => {
+        const existing = (existingTemplates || []).find((task) => task.key === template.key);
+        return existing ? { ...template, ...existing } : template;
+      });
+    const tasks = mergeTemplates(demo.tasks, rule.tasks);
+    const tasksOnRecovery = mergeTemplates(demo.tasksOnRecovery, rule.tasksOnRecovery);
     const route = { ...demo.route, ...(rule.route || {}) };
     if (route.runbookPageId === DEMO_RUNBOOK_PAGE_ID) delete route.runbookPageId;
-    return { ...rule, route, tasks };
+    return { ...rule, route, tasks, tasksOnRecovery };
   });
-  if (merged.length === current.rules.length && JSON.stringify(merged) === JSON.stringify(current.rules)) {
+  if (merged.length === withoutLegacy.length && JSON.stringify(merged) === JSON.stringify(withoutLegacy)) {
     return current;
   }
   const next = { version: 1, rules: merged };

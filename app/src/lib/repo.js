@@ -180,6 +180,10 @@ export async function putCorrelation(correlation) {
 export async function getCorrelation(fingerprint) {
   return get(key.correlation(fingerprint));
 }
+export async function deleteCorrelation(fingerprint) {
+  await removeFromIndex(key.idxCorrelations, fingerprint);
+  return kvs.delete(key.correlation(fingerprint));
+}
 export async function listCorrelations() {
   const fingerprints = await get(key.idxCorrelations, []);
   return Promise.all(fingerprints.map(getCorrelation));
@@ -192,6 +196,10 @@ export async function putIncident(incident) {
 }
 export async function getIncident(incidentKey) {
   return get(key.incident(incidentKey));
+}
+export async function deleteIncident(incidentKey) {
+  await removeFromIndex(key.idxIncidents, incidentKey);
+  return kvs.delete(key.incident(incidentKey));
 }
 export async function listIncidents() {
   const keys = await get(key.idxIncidents, []);

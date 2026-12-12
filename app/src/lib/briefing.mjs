@@ -51,6 +51,12 @@ function scopeFacts(scope) {
   add('delayedInvoices', 'Invoices delayed', scope.delayedInvoices);
   add('declinedPayments', 'Declined payments', scope.declinedPayments);
   add('affectedUsers', 'Users affected', scope.affectedUsers);
+  add('expectedPlaysToday', 'Plays expected today', scope.expectedPlaysToday);
+  add('playsConfirmedToday', 'Plays confirmed today', scope.playsConfirmedToday);
+  add('pendingApplications', 'Applications waiting review', scope.pendingApplications);
+  add('oldestApplicationMinutes', 'Oldest application waiting', scope.oldestApplicationMinutes, 'm');
+  add('failedSubmissionsLastHour', 'Failed submissions (last hour)', scope.failedSubmissionsLastHour);
+  add('submissionErrorRatePercent', 'Submission errors', scope.submissionErrorRatePercent, '%');
   add('settlementDelayMinutes', 'Settlement delay', scope.settlementDelayMinutes, 'm');
   return facts;
 }
@@ -232,6 +238,8 @@ export function deriveBriefing({ incident, correlation, tasks, demoScope, graph,
       })),
       noSignal: noSignalServices.map((a) => ({ label: a.externalId, teamRef: a.teamRef || null })),
       downstreamCount: (impactAssessments || []).length,
+      adSchedule: (demoScope && demoScope.adSchedule) || [],
+      screenLocation: (demoScope && demoScope.screenLocation) || null,
       scopeFacts: scopeFacts(demoScope),
       scopeNote: (demoScope && demoScope.note) || null,
       scenarioLabel: (demoScope && demoScope.scenarioLabel) || null,

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   RoutingConfigSchema,
-  WATER_DEMO_RULES,
+  SMARTAD_DEMO_RULES,
   matchesPattern,
   mergeDemoRules,
   normalizeTaskTemplates,
@@ -14,26 +14,27 @@ import {
 
 const event = {
   source: 'simulator',
-  assetId: 'aquaflow-meter-cohort-7',
+  assetId: 'smartad-screen-01',
   environment: 'production',
   severity: 'high',
+  signalType: 'screen_heartbeat',
 };
-const asset = { externalId: 'aquaflow-meter-cohort-7', projectKey: 'MOBL', teamRef: 'Meter Operations' };
+const asset = { externalId: 'smartad-screen-01', projectKey: 'MOBL', teamRef: 'Field Operations' };
 
-test('routing schema accepts the water demo rules', () => {
-  const config = RoutingConfigSchema.parse({ version: 1, rules: WATER_DEMO_RULES });
-  assert.equal(config.rules.length, WATER_DEMO_RULES.length);
+test('routing schema accepts the SmartAd demo rules', () => {
+  const config = RoutingConfigSchema.parse({ version: 1, rules: SMARTAD_DEMO_RULES });
+  assert.equal(config.rules.length, SMARTAD_DEMO_RULES.length);
   assert.ok(config.rules.every((rule) => rule.tasks.length <= 10));
 });
 
 test('glob matching and rule conditions are deterministic', () => {
-  assert.equal(matchesPattern('aquaflow-billing-run', 'aquaflow-*'), true);
-  assert.equal(matchesPattern('payments-api-prod', 'aquaflow-*'), false);
+  assert.equal(matchesPattern('smartad-screen-01', 'smartad-screen-*'), true);
+  assert.equal(matchesPattern('payments-api-prod', 'smartad-*'), false);
   const rule = {
     id: 'r',
     enabled: true,
     priority: 1,
-    match: { service: 'aquaflow-*', environment: 'production', severityIn: ['high', 'critical'] },
+    match: { service: 'smartad-*', environment: 'production', severityIn: ['high', 'critical'] },
     route: {},
     tasks: [],
   };
@@ -45,19 +46,19 @@ test('glob matching and rule conditions are deterministic', () => {
 
 test('first matching rule by priority wins and falls back to asset fields', () => {
   const rules = [
-    { id: 'generic', enabled: true, priority: 20, match: { service: 'aquaflow-*' }, route: { teamRef: 'Platform' }, tasks: [] },
-    { id: 'meter', enabled: true, priority: 10, match: { service: 'aquaflow-meter-*' }, route: { projectKey: 'MOBL', slaMinutes: 60 }, tasks: [] },
+    { id: 'generic', enabled: true, priority: 20, match: { service: 'smartad-*' }, route: { teamRef: 'Platform' }, tasks: [] },
+    { id: 'screen', enabled: true, priority: 10, match: { service: 'smartad-screen-*' }, route: { projectKey: 'MOBL', slaMinutes: 60 }, tasks: [] },
   ];
   const resolved = resolveRouteFromRules(rules, event, asset);
-  assert.equal(resolved.ruleId, 'meter');
+  assert.equal(resolved.ruleId, 'screen');
   assert.equal(resolved.projectKey, 'MOBL');
-  assert.equal(resolved.teamRef, 'Meter Operations');
+  assert.equal(resolved.teamRef, 'Field Operations');
   assert.equal(resolved.slaMinutes, 60);
 
   const none = resolveRouteFromRules([], event, asset);
   assert.equal(none.ruleId, null);
   assert.equal(none.projectKey, 'MOBL');
-  assert.equal(none.teamRef, 'Meter Operations');
+  assert.equal(none.teamRef, 'Field Operations');
 });
 
 test('unknown asset/rule does not guess an owner or team', () => {
@@ -69,19 +70,31 @@ test('unknown asset/rule does not guess an owner or team', () => {
   assert.deepEqual(resolved.tasks, []);
 });
 
-test('water demo rules keep meter and payment paths separate', () => {
-  const meter = resolveRouteFromRules(WATER_DEMO_RULES, event, asset);
-  assert.equal(meter.ruleId, 'aquaflow-meter-path');
-  assert.equal(meter.assigneeGroup, 'aqf-iot');
-  assert.ok(meter.tasks.some((task) => task.key === 'restore-connectivity' && task.role === 'Meter Operations'));
-  assert.ok(meter.tasks.some((task) => task.key === 'tenant-communication' && task.requiresApproval && task.role === 'Customer Care'));
+test('SmartAd screen rules route to Field Ops with recovery-only advertiser all-clear', () => {
+  const resolved = resolveRouteFromRules(SMARTAD_DEMO_RULES, event, asset);
+  assert.equal(resolved.ruleId, 'smartad-screen-down');
+  assert.equal(resolved.teamRef, 'Field Operations');
+  assert.equal(resolved.assigneeGroup, 'sad-field-ops');
+  assert.ok(resolved.tasks.some((task) => task.key === 'restore-screen' && task.role === 'Field Operations'));
+  assert.ok(resolved.tasks.some((task) => task.key === 'prepare-advertiser-notice' && task.requiresApproval && task.role === 'Marketing Communications'));
+  // All-clear communications belong to recovery, not to the outage itself.
+  assert.ok(!resolved.tasks.some((task) => task.key === 'advertiser-all-clear'));
+  assert.ok(resolved.tasksOnRecovery.some((task) => task.key === 'advertiser-all-clear' && task.requiresApproval));
+  assert.ok(resolved.tasksOnRecovery.some((task) => task.key === 'reconcile-make-good-plays'));
+});
 
-  const paymentEvent = { ...event, assetId: 'aquaflow-payment-processor', severity: 'high' };
-  const paymentAsset = { externalId: 'aquaflow-payment-processor' };
-  const payment = resolveRouteFromRules(WATER_DEMO_RULES, paymentEvent, paymentAsset);
-  assert.equal(payment.ruleId, 'aquaflow-payment-path');
-  assert.ok(payment.tasks.some((task) => task.key === 'verify-settlement'));
-  assert.ok(!payment.tasks.some((task) => task.key === 'restore-connectivity'));
+test('campaign app errors and review backlog route by signal type to different teams', () => {
+  const appEvent = { ...event, assetId: 'smartad-campaign-app', signalType: 'application_errors' };
+  const appAsset = { externalId: 'smartad-campaign-app' };
+  const appRoute = resolveRouteFromRules(SMARTAD_DEMO_RULES, appEvent, appAsset);
+  assert.equal(appRoute.ruleId, 'smartad-campaign-app-errors');
+  assert.equal(appRoute.teamRef, 'Platform Engineering');
+
+  const reviewEvent = { ...event, assetId: 'smartad-campaign-app', signalType: 'review_backlog' };
+  const reviewRoute = resolveRouteFromRules(SMARTAD_DEMO_RULES, reviewEvent, appAsset);
+  assert.equal(reviewRoute.ruleId, 'smartad-review-backlog');
+  assert.equal(reviewRoute.teamRef, 'Campaign Review');
+  assert.ok(!reviewRoute.tasks.some((task) => task.key === 'restore-submissions'));
 });
 
 test('task labels are deterministic and Jira-label safe', () => {
@@ -101,9 +114,9 @@ test('task templates are deduped and capped', () => {
 });
 
 test('mergeDemoRules preserves an existing rule with the same id', () => {
-  const custom = { id: 'aquaflow-meter-path', enabled: false, priority: 1, match: {}, route: {}, tasks: [] };
+  const custom = { id: 'smartad-screen-down', enabled: false, priority: 1, match: {}, route: {}, tasks: [] };
   const merged = mergeDemoRules([custom]);
-  const meter = merged.find((rule) => rule.id === 'aquaflow-meter-path');
+  const meter = merged.find((rule) => rule.id === 'smartad-screen-down');
   assert.equal(meter.enabled, false);
-  assert.ok(merged.some((rule) => rule.id === 'aquaflow-payment-path'));
+  assert.ok(merged.some((rule) => rule.id === 'smartad-review-backlog'));
 });

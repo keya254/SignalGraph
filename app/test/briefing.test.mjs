@@ -7,62 +7,73 @@ const node = (id, label, meta = {}) => ({ id, data: { label: `${label}\nstate ·
 
 const aqf3 = {
   incident: {
-    assetId: 'aquaflow-meter-cohort-7',
-    summary: 'AquaFlow meter cohort 7 offline: no readings received',
-    signalType: 'device_telemetry',
+    assetId: 'smartad-screen-01',
+    summary: 'smartad-screen-01 (Kimathi Street, CBD) dark: no player heartbeat for 14 minutes, proof-of-play counters stalled',
+    signalType: 'screen_heartbeat',
     severity: 'high',
     state: 'investigating',
     occurrenceCount: 1,
-    firstSeen: '2026-12-07T20:41:02Z',
-    lastSeen: '2026-12-07T20:41:02Z',
-    teamRef: 'Meter Operations',
+    firstSeen: '2026-12-12T11:41:02Z',
+    lastSeen: '2026-12-12T11:41:02Z',
+    teamRef: 'Field Operations',
     assigneeDisplayName: 'Kevin Campbell',
     ownerAccountId: '60ad35d906bf0c006a441102',
-    assigneeGroup: 'aqf-iot',
-    skills: ['iot', 'smart meters'],
+    assigneeGroup: 'sad-field-ops',
+    skills: ['field service', 'displays'],
     watchers: [{ displayName: 'Max Taylor' }, { accountId: 'raw-id-should-not-show' }],
-    ruleId: 'aquaflow-meter-path',
-    slaDueAt: '2026-12-07T21:41:02Z',
+    ruleId: 'smartad-screen-down',
+    slaDueAt: '2026-12-12T12:41:02Z',
     slaMinutes: 60,
   },
-  correlation: { firstSeen: '2026-12-07T20:41:02Z', occurrenceCount: 1 },
+  correlation: { firstSeen: '2026-12-12T11:41:02Z', occurrenceCount: 1 },
   graph: {
     nodes: [
-      node('incident', 'Incident: AQF-3', { status: 'observed' }),
-      node('service', 'Service (affected): aquaflow-meter-cohort-7', {
+      node('incident', 'Incident: AQF-90', { status: 'observed' }),
+      node('service', 'Service (affected): smartad-screen-01', {
         health: 'down',
-        teamRef: 'Meter Operations',
+        teamRef: 'Field Operations',
         runbookPageId: '3473409',
-        observationSummary: 'no readings',
+        observationSummary: 'no heartbeat',
       }),
-      node('impact-0', 'Potentially affected: aquaflow-field-hardware (Field Hardware)', { teamRef: 'Field Hardware' }),
-      node('impact-1', 'Potentially affected: aquaflow-iot-gateway (IoT Platform)', { teamRef: 'IoT Platform' }),
+      node('impact-0', 'No signal: smartad-playout-scheduler (Playout Scheduling)', { teamRef: 'Playout Scheduling' }),
+      node('impact-1', 'No signal: smartad-campaign-app (Platform Engineering)', { teamRef: 'Platform Engineering' }),
     ],
   },
   tasks: [
-    { templateKey: 'restore-connectivity', summary: 'Restore smart-meter cohort connectivity', status: 'created', issueKey: 'AQF-4', role: 'Meter Operations' },
-    { templateKey: 'tenant-communication', summary: 'Prepare AquaFlow tenant communication', status: 'pending-approval', proposalId: 'prop-1', role: 'Customer Care', requiresApproval: true },
+    { templateKey: 'restore-screen', summary: 'Restore screen display and player heartbeat', status: 'created', issueKey: 'AQF-91', role: 'Field Operations' },
+    { templateKey: 'prepare-advertiser-notice', summary: 'Prepare apology and make-good notice for affected advertisers', status: 'pending-approval', proposalId: 'prop-1', role: 'Marketing Communications', requiresApproval: true },
   ],
-  demoScope: { scenarioLabel: 'Lost meter cohort', affectedMeters: 1240, affectedAccounts: 1180, billingExposure: 42300, currency: 'USD', note: 'Synthetic.' },
-  now: Date.parse('2026-12-07T21:41:02Z'),
+  demoScope: {
+    scenarioLabel: 'Screen dark — Kimathi Street, CBD',
+    screenLocation: 'Kimathi Street, CBD',
+    expectedPlaysToday: 208,
+    playsConfirmedToday: 0,
+    billingExposure: 275000,
+    currency: 'KES',
+    adSchedule: [{ client: 'Zuri Bank', campaign: 'Savings Week', playsBookedToday: 96, valueKES: 145000, window: '06:00-22:00' }],
+    note: 'Synthetic.',
+  },
+  now: Date.parse('2026-12-12T12:41:02Z'),
 };
 
 test('briefing explains the problem, affected chain, and owner from recorded facts', () => {
   const b = deriveBriefing(aqf3);
-  assert.equal(b.headline, 'AquaFlow meter cohort 7 offline: no readings received');
+  assert.match(b.headline, /smartad-screen-01.*dark/);
   assert.equal(b.problem.health, 'down');
   assert.equal(b.problem.ageMinutes, 60);
-  assert.equal(b.affected.direct.label, 'aquaflow-meter-cohort-7');
+  assert.equal(b.affected.direct.label, 'smartad-screen-01');
   // No impact assessment passed: downstream is neither claimed affected nor working.
   assert.deepEqual(b.affected.alsoSignalling, []);
   assert.deepEqual(b.affected.working, []);
   assert.equal(b.affected.downstreamCount, 0);
-  assert.deepEqual(b.affected.scopeFacts.map((f) => f.key), ['affectedMeters', 'affectedAccounts', 'billingExposure']);
+  assert.deepEqual(b.affected.scopeFacts.map((f) => f.key), ['billingExposure', 'expectedPlaysToday', 'playsConfirmedToday']);
+  assert.equal(b.affected.adSchedule[0].campaign, 'Savings Week');
+  assert.equal(b.affected.screenLocation, 'Kimathi Street, CBD');
   assert.equal(b.owner.name, 'Kevin Campbell');
   assert.equal(b.owner.unmapped, false);
   // Raw account IDs are never presented as people.
   assert.deepEqual(b.owner.watchers, ['Max Taylor']);
-  assert.equal(b.inMotion[0].issueKey, 'AQF-4');
+  assert.equal(b.inMotion[0].issueKey, 'AQF-91');
   assert.equal(b.needsDecision[0].proposalId, 'prop-1');
   assert.deepEqual(b.timeline.map((t) => t.label), ['First signal', 'Latest signal', 'SLA due']);
 });
@@ -120,18 +131,18 @@ test('assessed downstream services split into also-signalling, working, and no-s
   const b = deriveBriefing({
     ...aqf3,
     impactAssessments: [
-      { externalId: 'aquaflow-field-hardware', teamRef: 'Field Hardware', status: 'affected', health: 'degraded', signal: { incidentKey: 'AQF-11', summary: 'hardware degraded' } },
-      { externalId: 'aquaflow-iot-gateway', teamRef: 'IoT Connectivity', status: 'working', health: 'healthy', signal: { incidentKey: 'AQF-17' } },
-      { externalId: 'aquaflow-billing-run', teamRef: 'Billing Operations', status: 'unknown', health: 'unknown', signal: null },
+      { externalId: 'smartad-playout-scheduler', teamRef: 'Playout Scheduling', status: 'affected', health: 'degraded', signal: { incidentKey: 'AQF-92', summary: 'scheduler errors' } },
+      { externalId: 'smartad-screen-02', teamRef: 'Field Operations', status: 'working', health: 'healthy', signal: { incidentKey: 'AQF-93' } },
+      { externalId: 'smartad-campaign-app', teamRef: 'Platform Engineering', status: 'unknown', health: 'unknown', signal: null },
     ],
   });
-  assert.deepEqual(b.affected.alsoSignalling.map((s) => s.label), ['aquaflow-field-hardware']);
-  assert.equal(b.affected.alsoSignalling[0].incidentKey, 'AQF-11');
-  assert.deepEqual(b.affected.working.map((s) => s.label), ['aquaflow-iot-gateway']);
-  assert.deepEqual(b.affected.noSignal.map((s) => s.label), ['aquaflow-billing-run']);
+  assert.deepEqual(b.affected.alsoSignalling.map((s) => s.label), ['smartad-playout-scheduler']);
+  assert.equal(b.affected.alsoSignalling[0].incidentKey, 'AQF-92');
+  assert.deepEqual(b.affected.working.map((s) => s.label), ['smartad-screen-02']);
+  assert.deepEqual(b.affected.noSignal.map((s) => s.label), ['smartad-campaign-app']);
   assert.equal(b.affected.downstreamCount, 3);
   const step = b.startHere.find((s) => s.kind === 'also-signalling');
   assert.ok(step, 'also-signalling step present');
-  assert.match(step.title, /AQF-11/);
+  assert.match(step.title, /AQF-92/);
   assert.equal(step.action.type, 'open-issue');
 });

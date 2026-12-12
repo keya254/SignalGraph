@@ -44,7 +44,10 @@ async function auditTask(action, incident, template, extra = {}) {
 // templates are created idempotently by a deterministic Jira label; templates
 // requiring approval create an immutable proposal instead and wait for a human.
 export async function distributeTasks(incident, route) {
-  const templates = (route && Array.isArray(route.tasks) ? route.tasks : []).slice(0, MAX_TASK_TEMPLATES);
+  const baseTemplates = route && Array.isArray(route.tasks) ? route.tasks : [];
+  const recoveryTemplates =
+    incident && incident.state === 'recovered' && route && Array.isArray(route.tasksOnRecovery) ? route.tasksOnRecovery : [];
+  const templates = [...baseTemplates, ...recoveryTemplates].slice(0, MAX_TASK_TEMPLATES);
   const empty = { created: 0, existing: 0, pending: 0, failed: 0, skipped: 0 };
   if (!incident || !incident.key || templates.length === 0) return empty;
 

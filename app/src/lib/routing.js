@@ -213,7 +213,14 @@ export async function routeIncident(event, correlation) {
         ...existing,
         lastSeen: correlation.lastSeen || event.observedAt || now,
         occurrenceCount: correlation.occurrenceCount,
-        state: correlation.state === 'recovered' ? 'recovered' : existing.state,
+        // A genuinely newer open event reopens a recovered incident (the stale-open
+        // guard lives in processing.correlate); a recovered correlation closes it.
+        state:
+          correlation.state === 'recovered'
+            ? 'recovered'
+            : existing.state === 'recovered'
+              ? 'investigating'
+              : existing.state,
         severity: event.severity || existing.severity,
         summary: event.summary || existing.summary,
         signalType: event.signalType || existing.signalType,

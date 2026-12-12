@@ -2,8 +2,8 @@ import Resolver from '@forge/resolver';
 import { runAllProbes } from '../lib/probes';
 import { getDashboard } from '../lib/repo';
 import { simulate } from '../lib/simulator';
-import { ensureWaterDemo } from '../lib/waterDemo';
-import { ensureWaterRoutingRules, getRoutingConfig, saveRoutingConfigText } from '../lib/routingConfig';
+import { ensureSmartAdDemo } from '../lib/smartAdDemo';
+import { ensureSmartAdRoutingRules, getRoutingConfig, saveRoutingConfigText } from '../lib/routingConfig';
 import { getProcessingHealth } from '../lib/reconcile';
 import { currentUserCanAdminister, requireAdmin } from '../lib/authz';
 import {
@@ -32,7 +32,8 @@ resolver.define('getText', () => 'SignalGraph');
 resolver.define('runDiagnostics', async () => runAllProbes());
 resolver.define('getDashboard', async () => getDashboard());
 resolver.define('simulateEvent', async (req) => simulate(payload(req).scenario || 'outage'));
-resolver.define('seedWaterDemo', async (req) => ensureWaterDemo(actor(req)));
+resolver.define('seedSmartAdDemo', async (req) => ensureSmartAdDemo(actor(req)));
+resolver.define('seedWaterDemo', async (req) => ensureSmartAdDemo(actor(req)));
 
 // ---- Routing rules (admin-only) -------------------------------------------
 resolver.define('getRoutingRules', async () => {
@@ -43,9 +44,12 @@ resolver.define('saveRoutingRules', async (req) => {
   await requireAdmin();
   return saveRoutingConfigText(payload(req).text, actor(req));
 });
+resolver.define('loadSmartAdDemoRules', async (req) => {
+  return ensureSmartAdRoutingRules(actor(req));
+});
 resolver.define('loadWaterDemoRules', async (req) => {
   await requireAdmin();
-  return ensureWaterRoutingRules(actor(req));
+  return ensureSmartAdRoutingRules(actor(req));
 });
 
 // ---- Admin onboarding (admin-only) ----------------------------------------
