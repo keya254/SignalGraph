@@ -4,7 +4,7 @@
 **Tagline:** From signal to context. From context to action.
 **Repo:** https://github.com/keya254/SignalGraph
 **App:** Forge app `signalgraph` (`cfc29081-e319-4da1-9121-0c2ea0db69bf`)
-**Demo site:** https://one-atlas-fwzl.atlassian.net (SmartAd Media demo on Jira project `AQF`; runbook page `3473409`)
+**Demo site:** https://one-atlas-fwzl.atlassian.net (SmartAd Media demo on Jira project `SAD`; runbook page `3473409`)
 
 ---
 
@@ -95,10 +95,10 @@ Flow (Vite), Atlassian UI Kit, Zod, native `rovo:agent` + `action`.
   drawer, and typed node health separate from incident lifecycle. Downstream services are classified
   by their own signals (affected / working / no signal yet) with provenance/basis/last-verified. The
   synthetic SmartAd demo is implemented and live-verified on the demo site (two dark Nairobi screens,
-  `AQF-104`/`AQF-107`, each listing only that screen's scheduled ads and affected advertisers).
+  `SAD-1`/`SAD-4`, each listing only that screen's scheduled ads and affected advertisers).
   Deterministic routing rules and idempotent, approval-gated follow-up tasks (including recovery-only
   advertiser all-clear tasks) are implemented and live-verified (restore/proof-of-play tasks created;
-  apology + all-clear notices pending approval). Team assignment is live-verified (`AQF-104` →
+  apology + all-clear notices pending approval). Team assignment is live-verified (`SAD-1` →
   Kevin Campbell / `sad-field-ops`, tasks → Ryan Lee/Max Taylor/keya brian,
   watchers + skills recorded). Assignment is configured group round-robin with an optional
   availability-provider hook; it is **not** a guarantee of on-call availability. Task planning has
@@ -202,7 +202,7 @@ data-retention/flow disclosure, and scope justifications above.
 - [x] Uninstall from `sgraph`; installation removed (app data lifecycle still to confirm on a separate org).
 - [x] Real Alertmanager webhook delivered (`AQF-65`); Grafana-signed payload delivered (`AQF-72`).
 - [x] Signed gateway delivery to live Forge (`AQF-43`); gateway dead-letter/spool tested locally.
-- [x] Routing rules + linked tasks + approval-gated task + duplicate reuse verified (SmartAd `AQF-104`/`107` screen incidents and follow-up tasks; recovery all-clear verified).
+- [x] Routing rules + linked tasks + approval-gated task + duplicate reuse verified (SmartAd `SAD-1`/`SAD-4` screen incidents and follow-up tasks; recovery all-clear verified).
 - [x] Group/watcher/skill assignment verified; optional availability-provider hook unit-tested.
 - [ ] Authenticated browser pass: full-page workspace, routing admin, Rovo, keyboard/list view.
 - [ ] Screenshot/listing asset capture (requires the authenticated browser session).

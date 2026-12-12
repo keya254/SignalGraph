@@ -7,7 +7,7 @@ import {
   SMARTAD_DEMO_RULES,
   mergeDemoRules,
 } from './routingRules.mjs';
-import { DEMO_RUNBOOK_PAGE_ID } from './demoConfig.mjs';
+import { DEMO_PROJECT_KEY, DEMO_RUNBOOK_PAGE_ID } from './demoConfig.mjs';
 
 function normalize(raw) {
   if (!raw) return { ...EMPTY_ROUTING_CONFIG, rules: [] };
@@ -62,7 +62,7 @@ export async function ensureSmartAdRoutingRules(actorAccountId) {
       });
     const tasks = mergeTemplates(demo.tasks, rule.tasks);
     const tasksOnRecovery = mergeTemplates(demo.tasksOnRecovery, rule.tasksOnRecovery);
-    const route = { ...demo.route, ...(rule.route || {}) };
+    const route = { ...demo.route, ...(rule.route || {}), projectKey: DEMO_PROJECT_KEY };
     if (route.runbookPageId === DEMO_RUNBOOK_PAGE_ID) delete route.runbookPageId;
     return { ...rule, route, tasks, tasksOnRecovery };
   });

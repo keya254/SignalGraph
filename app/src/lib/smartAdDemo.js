@@ -49,7 +49,13 @@ async function purgeLegacyDemo() {
       repo.listCorrelations().catch(() => []),
     ]);
     const legacyIncidents = (incidents || []).filter(
-      (i) => i && typeof i.assetId === 'string' && i.assetId.startsWith('aquaflow-')
+      (i) =>
+        i &&
+        typeof i.assetId === 'string' &&
+        (i.assetId.startsWith('aquaflow-') ||
+          // SmartAd incidents filed under a previous demo project (e.g. AQF
+          // before the SAD project existed) are re-filed on next seed.
+          (i.assetId.startsWith('smartad-') && i.projectKey && i.projectKey !== SMARTAD_DEMO_PROJECT))
     );
     const legacyKeys = new Set(legacyIncidents.map((i) => i.key));
     for (const asset of assets || []) {

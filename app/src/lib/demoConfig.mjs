@@ -1,7 +1,7 @@
 // Site-configurable demo defaults. Set SG_DEMO_RUNBOOK_PAGE_ID to a Confluence page
 // that exists on the target site; runbook fetch fails gracefully if it does not.
 export const DEMO_COMPANY = 'SmartAd';
-export const DEMO_PROJECT_KEY = 'AQF';
+export const DEMO_PROJECT_KEY = 'SAD';
 export const DEMO_RUNBOOK_PAGE_ID = process.env.SG_DEMO_RUNBOOK_PAGE_ID || '3473409';
 
 function parseRunbookPages() {
