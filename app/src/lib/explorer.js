@@ -8,7 +8,7 @@ import { assessServices, summarizeImpact } from './impactAssessment.mjs';
 // Node palette by kind. Status (observed/configured/inferred/unknown) is conveyed
 // in the node label + data.meta, not by recolouring facts as causality.
 const COLORS = {
-  service: { border: '#AE2E24', background: '#FFECEA' },
+  service: { border: '#C9372C', background: '#FFECEA' },
   impacted: { border: '#F5CD47', background: '#FFFAE6' },
   owner: { border: '#DFE1E6', background: '#F7F8F9' },
   incident: { border: '#85B8FF', background: '#E9F2FF' },
@@ -20,9 +20,9 @@ const COLORS = {
 
 // Edge semantics: observed signal/flow vs configured mapping vs inferred impact.
 export const EDGE_STYLES = {
-  observed: { color: '#0C66E4', dashed: false, basisLabel: 'observed' },
+  observed: { color: '#1868DB', dashed: false, basisLabel: 'observed' },
   configured: { color: '#6554C0', dashed: false, basisLabel: 'configured' },
-  inferred: { color: '#974F0C', dashed: true, basisLabel: 'inferred' },
+  inferred: { color: '#B65C02', dashed: true, basisLabel: 'inferred' },
 };
 
 function graphNode({

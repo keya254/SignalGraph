@@ -203,8 +203,64 @@ export function deriveBriefing({ incident, correlation, tasks, demoScope, graph,
   // Always keep the closing verification step visible within the cap.
   const startHere = [...steps.slice(0, 4), verifyStep];
 
+  // Confirmed facts vs possible causes stay strictly separate (§3 of the
+  // redesign): facts are built only from recorded signals/evidence, causes
+  // are labelled hypotheses, and a missing heartbeat is never presented as
+  // proof of a specific cause (e.g. power loss).
+  const directLabel = nodeTitle(serviceNode) || (incident && incident.assetId) || null;
+  const adSchedule = (demoScope && demoScope.adSchedule) || [];
+  const adPlays = adSchedule.reduce((s, a) => s + (Number.isFinite(a.playsBookedToday) ? a.playsBookedToday : 0), 0);
+  const confirmedFacts = [];
+  if (incident) {
+    confirmedFacts.push(
+      `${directLabel || 'This service'} is signalling${incident.signalType ? ` (${String(incident.signalType).replace(/_/g, ' ')})` : ''} — ${incident.state || 'investigating'}`
+    );
+  }
+  if (serviceMeta.observationSummary) confirmedFacts.push(`Latest observation: ${serviceMeta.observationSummary}`);
+  if (ageMinutes != null) confirmedFacts.push(`First signal ${ageMinutes} minute${ageMinutes === 1 ? '' : 's'} ago`);
+  if (occurrenceCount > 0) {
+    confirmedFacts.push(`${occurrenceCount} correlated observation${occurrenceCount === 1 ? '' : 's'} — exact retries are not double-counted`);
+  }
+  if (demoScope && demoScope.expectedPlaysToday != null && demoScope.playsConfirmedToday != null) {
+    confirmedFacts.push(`${demoScope.playsConfirmedToday} of ${demoScope.expectedPlaysToday} scheduled plays confirmed today`);
+  }
+  if (adSchedule.length) {
+    confirmedFacts.push(`${adSchedule.length} campaign${adSchedule.length === 1 ? '' : 's'} scheduled on this asset today (${adPlays} booked plays)`);
+  }
+  const isRecovered = Boolean(incident && incident.state === 'recovered');
+  const signalHay = `${(incident && incident.signalType) || ''} ${(incident && incident.summary) || ''}`.toLowerCase();
+  const possibleCauses =
+    !isRecovered && /heartbeat|screen|display|player/.test(signalHay)
+      ? {
+          hypotheses: [
+            'Display or media-player power interruption',
+            'Network connectivity loss between the screen and monitoring',
+            'Media-player malfunction',
+          ],
+          note: 'A missing heartbeat cannot by itself distinguish these causes. Root cause is not confirmed.',
+        }
+      : {
+          hypotheses: [],
+          note: isRecovered
+            ? 'The incident has a recovery signal; no cause is confirmed by the available evidence.'
+            : 'Root cause is not confirmed from the available evidence — the signal type is not a diagnosis.',
+        };
+
   return {
     headline,
+    confirmedFacts,
+    possibleCauses,
+    recommendedResponse: startHere,
+    businessImpact: adSchedule.length
+      ? {
+          ads: adSchedule.map((a) => ({ ...a, atRisk: !isRecovered })),
+          campaigns: adSchedule.length,
+          clients: [...new Set(adSchedule.map((a) => a.client).filter(Boolean))].length,
+          playsBooked: adPlays,
+          playsConfirmed: demoScope && demoScope.playsConfirmedToday != null ? demoScope.playsConfirmedToday : null,
+          valueKES: adSchedule.reduce((s, a) => s + (Number.isFinite(a.valueKES) ? a.valueKES : 0), 0),
+        }
+      : null,
     problem: {
       assetId: (incident && incident.assetId) || null,
       signalType: (incident && incident.signalType) || null,

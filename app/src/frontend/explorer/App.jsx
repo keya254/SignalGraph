@@ -2,18 +2,21 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import ReactFlow, { Background, Controls, MiniMap, ReactFlowProvider, useReactFlow } from 'reactflow';
 import { invoke, router, view } from '@forge/bridge';
 
+// Atlassian design tokens (SignalGraph design system): primary #1868DB,
+// text #172B4D, surface #F7F8F9, critical #C9372C, warning #B65C02,
+// healthy #216E4E, AI intelligence #6554C0, secondary #626F86, borders #DFE1E6.
 const palette = {
   canvas: '#FFFFFF',
   sunken: '#F7F8F9',
   text: '#172B4D',
-  subtle: '#44546F',
-  border: '#DCDFE4',
-  brand: '#0C66E4',
-  danger: '#AE2E24',
-  warning: '#974F0C',
+  subtle: '#626F86',
+  border: '#DFE1E6',
+  brand: '#1868DB',
+  danger: '#C9372C',
+  warning: '#B65C02',
   success: '#216E4E',
   accent: '#6554C0',
-  disabled: '#6B778C',
+  disabled: '#626F86',
 };
 
 const ISSUE_KEY_RE = /^[A-Z][A-Z0-9_]+-\d+$/;
@@ -189,12 +192,18 @@ function GraphInner({ nodes, edges, onNodeClick, showFit }) {
 }
 
 function Legend() {
+  const item = (color, label) => (
+    <span style={{ display: 'inline-flex', alignItems: 'center', fontSize: 12, color: palette.subtle }}>
+      <span aria-hidden style={{ width: 8, height: 8, borderRadius: '50%', background: color, marginRight: 6 }} />
+      {label}
+    </span>
+  );
   return (
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-      <span style={chip('Affected', palette.danger)}>🔴 Affected — own signal</span>
-      <span style={chip('Working', palette.success)}>🟢 Working — own signal</span>
-      <span style={chip('No signal', palette.disabled)}>⚪ No signal yet — unknown</span>
-      <span style={chip('Configured', palette.accent)}>Configured dependency</span>
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'center' }}>
+      {item(palette.danger, 'Affected — own signal')}
+      {item(palette.success, 'Working — own signal')}
+      {item(palette.disabled, 'No signal yet — unknown')}
+      {item(palette.accent, 'Configured dependency')}
     </div>
   );
 }
@@ -291,7 +300,7 @@ function EvidenceList({ evidence, observations }) {
 const card = {
   background: palette.canvas,
   border: `1px solid ${palette.border}`,
-  borderRadius: 10,
+  borderRadius: 8,
   padding: 14,
   minWidth: 0,
 };
@@ -327,22 +336,93 @@ function ScopeTiles({ facts, note, scenarioLabel, demo }) {
   );
 }
 
-function Briefing({ briefing, demo, compact }) {
+function Briefing({ briefing, demo, compact, onReviewTasks }) {
   if (!briefing) return null;
   const { problem, affected, owner, startHere } = briefing;
   const steps = compact ? startHere.slice(0, 3) : startHere;
   const direct = affected.direct || {};
+  const facts =
+    briefing.confirmedFacts && briefing.confirmedFacts.length ? briefing.confirmedFacts : [briefing.headline];
+  const causes = briefing.possibleCauses || {
+    hypotheses: [],
+    note: 'Root cause is not confirmed from the available evidence.',
+  };
+  const businessImpact =
+    briefing.businessImpact ||
+    (affected.adSchedule && affected.adSchedule.length
+      ? {
+          ads: affected.adSchedule.map((a) => ({ ...a, atRisk: problem.state !== 'recovered' })),
+          campaigns: affected.adSchedule.length,
+          playsBooked: affected.adSchedule.reduce((s, a) => s + (a.playsBookedToday || 0), 0),
+          valueKES: affected.adSchedule.reduce((s, a) => s + (a.valueKES || 0), 0),
+        }
+      : null);
+  const evidenceSources = [
+    problem.signalType ? `${String(problem.signalType).replace(/_/g, ' ')} monitoring` : null,
+    problem.observationSummary || null,
+    businessImpact ? 'monitor schedule + proof-of-play' : null,
+    demo ? 'synthetic demo evidence' : null,
+  ].filter(Boolean);
 
   const scrollToTasks = () => {
+    if (onReviewTasks) {
+      onReviewTasks();
+      return;
+    }
     const el = document.getElementById('sg-tasks');
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
+  const dot = (color) => (
+    <span aria-hidden style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: color, marginRight: 6 }} />
+  );
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div style={{ ...card, borderLeft: `3px solid ${palette.accent}`, borderRadius: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
+          <span aria-hidden style={{ color: palette.accent, fontWeight: 700 }}>✦</span>
+          <h4 style={{ ...cardTitle, color: palette.text, fontSize: 13, margin: 0, textTransform: 'none', letterSpacing: 0 }}>
+            Incident briefing
+          </h4>
+          <span style={{ fontSize: 12, color: palette.subtle }}>
+            Evidence-linked — confirmed facts first; possible causes are hypotheses, not conclusions.
+          </span>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: 16, marginTop: 10 }}>
+          <div>
+            <div style={{ fontSize: 11, fontWeight: 700, color: palette.subtle, textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: 6 }}>
+              Confirmed facts
+            </div>
+            <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13, lineHeight: 1.55 }}>
+              {facts.map((fact, i) => (
+                <li key={i} style={{ marginBottom: 3 }}>{fact}</li>
+              ))}
+            </ul>
+          </div>
+          <div>
+            <div style={{ fontSize: 11, fontWeight: 700, color: palette.subtle, textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: 6 }}>
+              Possible causes — not confirmed
+            </div>
+            <div style={{ background: palette.sunken, border: `1px solid ${palette.border}`, borderRadius: 8, padding: '8px 10px', fontSize: 13, lineHeight: 1.5 }}>
+              {causes.hypotheses.length ? (
+                <ul style={{ margin: '0 0 6px', paddingLeft: 18 }}>
+                  {causes.hypotheses.map((h) => (
+                    <li key={h}>{h}</li>
+                  ))}
+                </ul>
+              ) : null}
+              <span style={{ color: palette.subtle }}>{causes.note}</span>
+            </div>
+          </div>
+        </div>
+        <div style={{ fontSize: 12, color: palette.subtle, marginTop: 10 }}>
+          Evidence: {evidenceSources.length ? evidenceSources.join(' · ') : 'SignalGraph intake events'}
+        </div>
+      </div>
+
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', gap: 12, alignItems: 'start' }}>
-        <div style={card}>
-          <h4 style={cardTitle}>⚠️ What happened</h4>
+        <div style={{ ...card, borderRadius: 8 }}>
+          <h4 style={cardTitle}>What happened</h4>
           <div style={{ fontSize: 16, fontWeight: 700, lineHeight: 1.35 }}>{briefing.headline}</div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
             <span style={chip(`Service health: ${healthWord(problem.health)}${problem.observedStatus != null ? ` · HTTP ${problem.observedStatus}` : ''}`, HEALTH_COLORS[problem.health] || palette.disabled)}>
@@ -362,15 +442,15 @@ function Briefing({ briefing, demo, compact }) {
               <>
                 <dt style={{ color: palette.subtle }}>Reopened</dt>
                 <dd style={{ margin: 0, color: palette.danger, fontWeight: 600 }}>
-                  {problem.verificationReopens}× after premature “Done” — confirm screen power, heartbeat and proof-of-play before finishing again
+                  {problem.verificationReopens}× after premature “Done” — confirm service health before finishing again
                 </dd>
               </>
             ) : null}
           </dl>
         </div>
 
-        <div style={{ ...card, borderColor: palette.brand }}>
-          <h4 style={cardTitle}>🧭 Start here</h4>
+        <div style={{ ...card, borderRadius: 8 }}>
+          <h4 style={cardTitle}>Recommended response</h4>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6 }}>
             <span aria-hidden style={{ width: 32, height: 32, borderRadius: '50%', flex: '0 0 auto', background: owner.unmapped ? palette.sunken : palette.brand, color: owner.unmapped ? palette.subtle : '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700, border: `1px solid ${palette.border}` }}>
               {owner.name ? initials(owner.name) : '?'}
@@ -398,23 +478,56 @@ function Briefing({ briefing, demo, compact }) {
               </li>
             ))}
           </ol>
-          {briefing.inMotion && briefing.inMotion.length ? (
-            <div style={{ fontSize: 12, marginTop: 8 }}>
-              <button style={{ ...button(false), padding: '3px 8px', fontSize: 12 }} onClick={scrollToTasks}>
-                {briefing.inMotion.length} follow-up task{briefing.inMotion.length === 1 ? '' : 's'} already created ↓
-              </button>
-              {briefing.needsDecision && briefing.needsDecision.length ? (
-                <span style={{ color: palette.warning, fontWeight: 600 }}> · {briefing.needsDecision.length} awaiting your approval</span>
-              ) : null}
-            </div>
-          ) : null}
         </div>
       </div>
 
-      <div style={card}>
+      {businessImpact ? (
+        <div style={{ ...card, borderRadius: 8 }}>
+          <h4 style={cardTitle}>Business impact{demo ? ' — demo scope' : ''}</h4>
+          <div style={{ display: 'flex', flexDirection: 'column' }}>
+            {businessImpact.ads.map((ad, i) => (
+              <div key={`${ad.client || ''}-${ad.campaign || ''}-${i}`} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 0', borderBottom: i < businessImpact.ads.length - 1 ? `1px solid ${palette.border}` : 'none' }}>
+                <span aria-hidden style={{ width: 28, height: 28, borderRadius: 6, background: palette.sunken, border: `1px solid ${palette.border}`, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, color: palette.subtle, flex: '0 0 auto' }}>▸</span>
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <strong style={{ fontSize: 13 }}>{ad.campaign || 'Campaign'}</strong>
+                  <span style={{ display: 'block', fontSize: 12, color: palette.subtle }}>
+                    {ad.client}{ad.window ? ` · ${ad.window}` : ''}{ad.valueKES != null ? ` · KES ${Number(ad.valueKES).toLocaleString()} booked value` : ''}
+                  </span>
+                </span>
+                <span style={{ textAlign: 'right' }}>
+                  <strong style={{ fontSize: 13 }}>{ad.playsBookedToday ?? '—'} plays</strong>
+                  <span style={{ display: 'block', fontSize: 11, color: ad.atRisk ? palette.warning : palette.disabled, fontWeight: 600 }}>
+                    {ad.atRisk ? 'At risk' : 'Was at risk — verify proof-of-play'}
+                  </span>
+                </span>
+              </div>
+            ))}
+          </div>
+          <div style={{ fontSize: 12, color: palette.subtle, marginTop: 8 }}>
+            {businessImpact.campaigns} campaign{businessImpact.campaigns === 1 ? '' : 's'} · {businessImpact.playsBooked} scheduled plays
+            {businessImpact.playsConfirmed != null ? ` · ${businessImpact.playsConfirmed} confirmed` : ''}
+            {businessImpact.valueKES ? ` · KES ${Number(businessImpact.valueKES).toLocaleString()} booked` : ''} — the advertisers
+            affected on this asset today, from today&apos;s schedule for this asset only.
+          </div>
+        </div>
+      ) : null}
+
+      {briefing.needsDecision && briefing.needsDecision.length ? (
+        <div style={{ border: `1px solid ${palette.warning}`, background: '#FFFAE6', borderRadius: 8, padding: '12px 14px' }}>
+          <div style={{ fontSize: 13, fontWeight: 700, color: palette.warning }}>Decision required</div>
+          {briefing.needsDecision.map((d) => (
+            <div key={d.templateKey} style={{ fontSize: 13, marginTop: 4 }}>
+              {d.summary} <span style={{ color: palette.subtle }}>Requires human approval before it is created. Nothing is sent without your decision.</span>
+            </div>
+          ))}
+          <button style={{ ...button(false), marginTop: 8 }} onClick={scrollToTasks}>Review proposed action</button>
+        </div>
+      ) : null}
+
+      <div style={{ ...card, borderRadius: 8 }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'flex-start' }}>
           <div style={{ minWidth: 180, flex: '0 1 240px' }}>
-            <h4 style={cardTitle}>🎯 Directly affected</h4>
+            <h4 style={cardTitle}>Directly affected</h4>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', fontSize: 13 }}>
               <strong>{direct.label || '—'}</strong>
               <span style={chip(healthWord(direct.health), HEALTH_COLORS[direct.health] || palette.disabled)}>{healthWord(direct.health)}</span>
@@ -427,7 +540,7 @@ function Briefing({ briefing, demo, compact }) {
             <h4 style={cardTitle}>Downstream services ({affected.downstreamCount || 0}) — by their own signals</h4>
             {affected.alsoSignalling && affected.alsoSignalling.length ? (
               <div style={{ marginBottom: 8 }}>
-                <div style={{ fontSize: 12, fontWeight: 700, color: palette.danger }}>🔴 Also signalling ({affected.alsoSignalling.length})</div>
+                <div style={{ fontSize: 12, fontWeight: 700, color: palette.danger }}>{dot(palette.danger)}Also signalling ({affected.alsoSignalling.length})</div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 4 }}>
                   {affected.alsoSignalling.map((s) => (
                     <button
@@ -444,7 +557,7 @@ function Briefing({ briefing, demo, compact }) {
             ) : null}
             {affected.working && affected.working.length ? (
               <div style={{ marginBottom: 8 }}>
-                <div style={{ fontSize: 12, fontWeight: 700, color: palette.success }}>🟢 Working ({affected.working.length})</div>
+                <div style={{ fontSize: 12, fontWeight: 700, color: palette.success }}>{dot(palette.success)}Working ({affected.working.length})</div>
                 <div style={{ fontSize: 12, color: palette.subtle, marginTop: 2 }}>
                   {(compact ? affected.working.slice(0, 4) : affected.working).map((s) => s.label).join(', ')}
                   {compact && affected.working.length > 4 ? ` …and ${affected.working.length - 4} more` : ''}
@@ -453,7 +566,7 @@ function Briefing({ briefing, demo, compact }) {
             ) : null}
             {affected.noSignal && affected.noSignal.length ? (
               <div>
-                <div style={{ fontSize: 12, fontWeight: 700, color: palette.subtle }}>⚪ No signal yet ({affected.noSignal.length}) — unknown, dependency only</div>
+                <div style={{ fontSize: 12, fontWeight: 700, color: palette.subtle }}>{dot(palette.disabled)}Unknown impact ({affected.noSignal.length}) — dependency only, no signal yet</div>
                 <div style={{ fontSize: 12, color: palette.subtle, marginTop: 2 }}>
                   {(compact ? affected.noSignal.slice(0, 4) : affected.noSignal.slice(0, 8)).map((s) => s.label).join(', ')}
                   {affected.noSignal.length > (compact ? 4 : 8) ? ` …and ${affected.noSignal.length - (compact ? 4 : 8)} more` : ''}
@@ -470,30 +583,19 @@ function Briefing({ briefing, demo, compact }) {
               </div>
             ) : null}
           </div>
-        {affected.adSchedule && affected.adSchedule.length ? (
-          <div style={{ flexBasis: '100%' }}>
-            <h4 style={cardTitle}>📺 Ads scheduled on this screen today — proof-of-play is the count that matters</h4>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              {affected.adSchedule.map((ad, i) => (
-                <div key={`${ad.client || ''}-${ad.campaign || ''}-${i}`} style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'baseline', fontSize: 13, borderBottom: `1px solid ${palette.border}`, paddingBottom: 4 }}>
-                  <strong>{ad.campaign || 'Campaign'}</strong>
-                  <span style={{ color: palette.subtle }}>{ad.client}</span>
-                  <span style={chip(`${ad.playsBookedToday ?? '—'} plays booked${ad.window ? ` · ${ad.window}` : ''}`, palette.brand)}>{ad.playsBookedToday ?? '—'} plays booked</span>
-                  {ad.valueKES != null ? <span style={{ color: palette.subtle }}>KES {Number(ad.valueKES).toLocaleString()} booked value</span> : null}
-                </div>
-              ))}
-            </div>
-            <div style={{ fontSize: 11, color: palette.subtle, marginTop: 4 }}>
-              These are the advertisers to notify for this screen — from today’s schedule for this screen only, not the whole network.
-            </div>
-          </div>
-        ) : null}
-        {affected.scopeFacts && affected.scopeFacts.length ? (
+          {affected.scopeFacts && affected.scopeFacts.length ? (
             <div style={{ flex: '0 1 330px', minWidth: 220 }}>
               <ScopeTiles facts={affected.scopeFacts} note={affected.scopeNote} scenarioLabel={affected.scenarioLabel} demo={demo} />
             </div>
           ) : null}
         </div>
+        {briefing.inMotion && briefing.inMotion.length ? (
+          <div style={{ fontSize: 12, marginTop: 8 }}>
+            <button style={{ ...button(false), padding: '3px 8px', fontSize: 12 }} onClick={scrollToTasks}>
+              {briefing.inMotion.length} follow-up task{briefing.inMotion.length === 1 ? '' : 's'} already created ↓
+            </button>
+          </div>
+        ) : null}
       </div>
     </div>
   );
@@ -666,7 +768,7 @@ function ActionBanner({ banner, onDismiss }) {
         padding: '10px 12px', fontSize: 13, lineHeight: 1.45,
       }}
     >
-      <span aria-hidden>{banner.kind === 'success' ? '✅' : banner.kind === 'error' ? '⛔' : 'ℹ️'}</span>
+      <span aria-hidden style={{ fontWeight: 700, color: colors.fg }}>{banner.kind === 'success' ? '✓' : banner.kind === 'error' ? '!' : 'i'}</span>
       <span style={{ flex: 1, minWidth: 0 }}>{banner.text}</span>
       {banner.issueKey ? (
         <button style={{ ...button(false), flex: '0 0 auto' }} onClick={() => router.open({ target: 'issue', issueKey: banner.issueKey })}>
@@ -838,119 +940,158 @@ function OverviewView({ notify }) {
       .catch((e) => notify(`Could not open ${keyName}: ${e}`, 'error'));
   };
 
+  const dot = (color) => (
+    <span aria-hidden style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: color, marginRight: 6 }} />
+  );
+  const tile = (label, value, sub, valueColor) => (
+    <div style={{ ...card, borderRadius: 8, padding: 14 }}>
+      <div style={{ fontSize: 12, color: palette.subtle }}>{label}</div>
+      <div style={{ fontSize: 24, fontWeight: 700, lineHeight: 1.2, color: valueColor || palette.text }}>{value}</div>
+      <div style={{ fontSize: 12, color: palette.subtle }}>{sub}</div>
+    </div>
+  );
+
   const active = (overview && overview.active) || [];
   const counts = (overview && overview.counts) || {};
+  const fleetCounts = overview && overview.fleet && overview.fleet.counts;
+  const businessImpact = overview && overview.businessImpact;
+  const monitoring = overview && overview.monitoring;
 
   return (
     <div style={{ fontFamily: 'system-ui, sans-serif', color: palette.text, background: palette.sunken, minHeight: '100vh', padding: 20 }}>
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
-        <h1 style={{ fontSize: 20, margin: 0 }}>SignalGraph overview</h1>
-        <span style={{ color: palette.subtle, fontSize: 13 }}>What happened · what’s affected · what’s been done · the remedy. Manage and drag tasks on Jira’s Board (project sidebar → Board).</span>
-        <span style={{ marginLeft: 'auto' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <span aria-hidden style={{ width: 34, height: 34, borderRadius: 8, background: palette.brand, color: '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, fontSize: 16 }}>S</span>
+        <div>
+          <h1 style={{ fontSize: 20, margin: 0, lineHeight: 1.2 }}>SignalGraph</h1>
+          <div style={{ fontSize: 12, color: palette.subtle }}>Incident intelligence &amp; operations</div>
+        </div>
+        <span style={{ marginLeft: 'auto', display: 'inline-flex', gap: 8, alignItems: 'center' }}>
+          {monitoring && monitoring.enabledSources > 0 ? (
+            <span style={chip('connected', palette.success)}>Monitoring connected · {monitoring.enabledSources} source{monitoring.enabledSources === 1 ? '' : 's'}</span>
+          ) : monitoring ? (
+            <span style={chip('none', palette.warning)}>No monitoring source configured</span>
+          ) : null}
           <button style={button(false)} onClick={load} disabled={loading}>{loading ? 'Refreshing…' : '↻ Refresh'}</button>
         </span>
+      </div>
+      <div style={{ color: palette.subtle, fontSize: 13, marginTop: 8 }}>
+        Operational health at a glance. Manage and drag tasks on Jira&apos;s Board (project sidebar → Board); open an
+        incident for its briefing, business impact and recommended response.
       </div>
 
       {loading && !overview ? (
         <div style={{ marginTop: 20, color: palette.subtle, fontSize: 13 }}>Loading overview…</div>
       ) : overview ? (
         <>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 14 }}>
-            <span style={chip(`${counts.activeIncidents || 0} active incident${counts.activeIncidents === 1 ? '' : 's'}`, palette.danger)}>{counts.activeIncidents || 0} active</span>
-            <span style={chip(`${counts.tasksCreated || 0} tasks created`, palette.brand)}>{counts.tasksCreated || 0} tasks created</span>
-            <span style={chip(`${counts.awaitingApproval || 0} awaiting approval`, palette.warning)}>{counts.awaitingApproval || 0} awaiting approval</span>
-            {counts.tasksFailed ? <span style={chip(`${counts.tasksFailed} failed`, palette.danger)}>{counts.tasksFailed} failed</span> : null}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: 12, marginTop: 14 }}>
+            {tile(
+              'Active incidents',
+              counts.activeIncidents || 0,
+              counts.highPriorityActive ? `${counts.highPriorityActive} high priority` : 'No high-priority incidents',
+              counts.activeIncidents ? palette.danger : palette.text
+            )}
+            {tile(
+              'Monitored assets',
+              fleetCounts ? fleetCounts.total : '—',
+              fleetCounts ? `${fleetCounts.withActiveIncident} with an active incident` : 'No asset mappings yet'
+            )}
+            {tile(
+              'Affected campaigns',
+              businessImpact && businessImpact.hasData ? businessImpact.campaignsAffected : '—',
+              businessImpact && businessImpact.hasData ? `${businessImpact.scheduledPlays} scheduled plays at risk` : 'No quantified impact recorded',
+              businessImpact && businessImpact.hasData ? palette.warning : palette.text
+            )}
+            {tile(
+              'Pending approvals',
+              counts.awaitingApproval || 0,
+              counts.awaitingApproval ? 'Requires human action' : 'Nothing waiting on you',
+              counts.awaitingApproval ? palette.brand : palette.text
+            )}
+          </div>
+
+          {fleetCounts && fleetCounts.total > 0 ? (
+            <div style={{ ...card, borderRadius: 8, marginTop: 12 }}>
+              <h4 style={{ ...cardTitle, color: palette.text, textTransform: 'none', letterSpacing: 0, fontSize: 13 }}>Infrastructure health</h4>
+              <div style={{ display: 'flex', height: 14, borderRadius: 7, overflow: 'hidden', background: palette.sunken, border: `1px solid ${palette.border}` }}>
+                {fleetCounts.down ? <div style={{ width: `${(fleetCounts.down / fleetCounts.total) * 100}%`, background: palette.danger }} /> : null}
+                {fleetCounts.degraded ? <div style={{ width: `${(fleetCounts.degraded / fleetCounts.total) * 100}%`, background: '#E89B0C' }} /> : null}
+                {fleetCounts.working ? <div style={{ width: `${(fleetCounts.working / fleetCounts.total) * 100}%`, background: palette.success }} /> : null}
+                {fleetCounts.unknown ? <div style={{ width: `${(fleetCounts.unknown / fleetCounts.total) * 100}%`, background: '#B3BAC5' }} /> : null}
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 18, marginTop: 8, fontSize: 13 }}>
+                <span>{dot(palette.danger)}<strong>{fleetCounts.down}</strong> offline</span>
+                <span>{dot('#E89B0C')}<strong>{fleetCounts.degraded}</strong> degraded</span>
+                <span>{dot(palette.success)}<strong>{fleetCounts.working}</strong> working</span>
+                <span>{dot('#B3BAC5')}<strong>{fleetCounts.unknown}</strong> no signal yet — unknown</span>
+              </div>
+              <div style={{ fontSize: 12, color: palette.subtle, marginTop: 6 }}>
+                Derived from each asset&apos;s own latest incident. No signal is unknown, not proof of health.
+              </div>
+            </div>
+          ) : null}
+
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 18 }}>
+            <h2 style={{ fontSize: 16, margin: 0 }}>Active incidents</h2>
+            <span style={{ fontSize: 12, color: palette.subtle }}>Priority: highest first</span>
           </div>
 
           {active.length === 0 ? (
-            <div style={{ ...card, marginTop: 14 }}>
-              <div style={{ fontSize: 15, fontWeight: 700, color: palette.success }}>✅ All clear — no active incidents.</div>
+            <div style={{ ...card, borderRadius: 8, marginTop: 10 }}>
+              <div style={{ fontSize: 15, fontWeight: 700, color: palette.success }}>All clear — no active incidents.</div>
               <div style={{ fontSize: 13, color: palette.subtle, marginTop: 4 }}>SignalGraph is monitoring in the background; new signals will appear here and on the Jira Board automatically.</div>
             </div>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 10 }}>
               {active.map((inc) => {
                 const owner = inc.owner || {};
-                const affected = inc.affected || {};
-                const ads = affected.adSchedule || [];
-                const created = (inc.tasks || []).filter((task) => task.status === 'created');
-                const pending = (inc.tasks || []).filter((task) => task.status === 'pending-approval');
-                const failed = (inc.tasks || []).filter((task) => task.status === 'failed');
+                const progress = inc.taskProgress || { created: 0, total: 0, pendingApproval: 0, failed: 0 };
+                const pct = progress.total ? Math.round((progress.created / progress.total) * 100) : 0;
+                const priority = inc.priorityLabel || inc.severity;
+                const priorityColor =
+                  priority === 'Critical' || priority === 'High' || priority === 'critical' || priority === 'high'
+                    ? palette.danger
+                    : priority === 'Medium' || priority === 'medium'
+                      ? palette.warning
+                      : palette.disabled;
+                const impactText = inc.impact
+                  ? `${inc.impact.campaigns} campaign${inc.impact.campaigns === 1 ? '' : 's'} · ${inc.impact.plays} scheduled plays`
+                  : ((inc.affected || {}).alsoSignalling || []).length
+                    ? `${inc.affected.alsoSignalling.length} downstream service${inc.affected.alsoSignalling.length === 1 ? '' : 's'} also signalling`
+                    : (inc.problem && inc.problem.observationSummary) || 'See the incident workspace for business impact';
                 return (
-                  <div key={inc.key} style={{ ...card, borderLeft: `4px solid ${inc.state === 'recovered' ? palette.success : palette.danger}` }}>
-                    <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
-                      <strong style={{ fontSize: 16 }}>{inc.key}</strong>
-                      {inc.severity ? <span style={chip(inc.severity, palette.danger)}>{inc.severity}</span> : null}
-                      <span style={chip(inc.state || 'investigating', palette.brand)}>{inc.state || 'investigating'}</span>
-                      {inc.verificationReopens > 0 ? <span style={chip(`reopened ${inc.verificationReopens}×`, palette.danger)}>{inc.verificationReopens}× reopened</span> : null}
-                      <span style={{ marginLeft: 'auto' }}>
-                        <button style={button(true)} onClick={() => openIncident(inc.key)}>Open briefing &amp; graph</button>
-                      </span>
+                  <div key={inc.key} style={{ ...card, borderRadius: 8, padding: 14 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <span style={{ fontSize: 12, color: palette.subtle }}>{inc.key} · {inc.category || 'Service'} · {inc.assetId || ''}</span>
+                      {priority ? <span style={{ marginLeft: 'auto' }}>{chip(priority, priorityColor)}</span> : null}
                     </div>
-
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: 14, marginTop: 10 }}>
-                      <div>
-                        <h4 style={cardTitle}>What happened</h4>
-                        <div style={{ fontSize: 14, fontWeight: 600, lineHeight: 1.4 }}>{inc.headline}</div>
-                        <div style={{ fontSize: 12, color: palette.subtle, marginTop: 6 }}>
-                          {owner.name ? `Owner: ${owner.name}` : owner.teamRef ? `Team: ${owner.teamRef}` : 'Owner: unassigned'}
-                          {owner.group ? ` · ${owner.group}` : ''}
-                          {inc.problem && inc.problem.health ? ` · health: ${inc.problem.health}` : ''}
+                    <div style={{ fontSize: 15, fontWeight: 700, lineHeight: 1.35, marginTop: 4 }}>{inc.headline}</div>
+                    <div style={{ fontSize: 13, color: palette.subtle, marginTop: 2 }}>{impactText}</div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 }}>
+                      <span aria-hidden style={{ width: 24, height: 24, borderRadius: '50%', background: owner.name ? palette.brand : palette.sunken, color: owner.name ? '#fff' : palette.subtle, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, fontWeight: 700, border: `1px solid ${palette.border}` }}>
+                        {owner.name ? initials(owner.name) : '?'}
+                      </span>
+                      <span style={{ fontSize: 13 }}>{owner.name || owner.teamRef || 'No owner mapped — triage'}</span>
+                      <span style={{ marginLeft: 'auto' }}>{chip(inc.state === 'open' ? 'Investigating' : inc.state || 'Investigating', palette.brand)}</span>
+                    </div>
+                    {progress.total > 0 ? (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 8 }}>
+                        <div style={{ flex: 1, height: 6, borderRadius: 3, background: palette.sunken, border: `1px solid ${palette.border}`, overflow: 'hidden' }}>
+                          <div style={{ width: `${pct}%`, height: '100%', background: palette.brand }} />
                         </div>
+                        <span style={{ fontSize: 12, color: palette.subtle }}>{progress.created}/{progress.total} tasks</span>
                       </div>
-
-                      <div>
-                        <h4 style={cardTitle}>What’s affected</h4>
-                        {ads.length ? (
-                          ads.map((ad, i) => (
-                            <div key={i} style={{ fontSize: 13, padding: '2px 0' }}>
-                              📺 <strong>{ad.campaign}</strong> ({ad.client}) — {ad.playsBookedToday} plays booked
-                            </div>
-                          ))
-                        ) : affected.alsoSignalling && affected.alsoSignalling.length ? (
-                          affected.alsoSignalling.map((s, i) => (
-                            <div key={i} style={{ fontSize: 13, padding: '2px 0' }}>🔴 Also signalling: <strong>{s.label}</strong> ({s.incidentKey})</div>
-                          ))
-                        ) : (
-                          <div style={{ fontSize: 13, color: palette.subtle }}>
-                            {(affected.noSignal || []).length
-                              ? `${(affected.noSignal || []).length} downstream service(s) with no signal yet (unknown — not affected).`
-                              : 'No quantified downstream impact in this signal.'}
-                          </div>
-                        )}
-                        {affected.working && affected.working.length ? (
-                          <div style={{ fontSize: 12, color: palette.success, marginTop: 4 }}>🟢 Working: {affected.working.map((s) => s.label).join(', ')}</div>
-                        ) : null}
-                      </div>
-
-                      <div>
-                        <h4 style={cardTitle}>What’s been done</h4>
-                        {created.length ? (
-                          created.map((task, i) => (
-                            <div key={i} style={{ fontSize: 13, padding: '2px 0' }}>
-                              ✓ {task.title} {task.issueKey ? `(${task.issueKey})` : ''} — {task.assigneeDisplayName || task.role || 'unassigned'}
-                            </div>
-                          ))
-                        ) : (
-                          <div style={{ fontSize: 13, color: palette.subtle }}>No tasks created yet.</div>
-                        )}
-                        {pending.length ? (
-                          <div style={{ fontSize: 13, color: palette.warning, marginTop: 4 }}>✋ Awaiting approval: {pending.map((t) => t.title).join('; ')}</div>
-                        ) : null}
-                        {failed.length ? (
-                          <div style={{ fontSize: 13, color: palette.danger, marginTop: 4 }}>Failed: {failed.map((t) => t.title).join('; ')}</div>
-                        ) : null}
-                      </div>
-
-                      <div>
-                        <h4 style={cardTitle}>Remedy / next steps</h4>
-                        {(inc.nextSteps || []).map((step, i) => (
-                          <div key={i} style={{ fontSize: 13, padding: '2px 0' }}>{i + 1}. {step.title}</div>
-                        ))}
-                        <div style={{ fontSize: 12, color: palette.subtle, marginTop: 6 }}>
-                          Manage the work on Jira’s Board (drag tasks To Do → In Progress → Done). Technical fixes clear when monitoring confirms recovery; comms clear when approved as sent.
-                        </div>
-                      </div>
+                    ) : null}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, borderTop: `1px solid ${palette.border}`, paddingTop: 10 }}>
+                      {progress.pendingApproval > 0 ? (
+                        <span style={{ fontSize: 12, fontWeight: 600, color: palette.warning }}>{dot(palette.warning)}Approval required</span>
+                      ) : progress.failed > 0 ? (
+                        <span style={{ fontSize: 12, fontWeight: 600, color: palette.danger }}>{progress.failed} task{progress.failed === 1 ? '' : 's'} failed — see workspace</span>
+                      ) : inc.verificationReopens > 0 ? (
+                        <span style={{ fontSize: 12, color: palette.danger }}>Reopened {inc.verificationReopens}× — verify recovery first</span>
+                      ) : (
+                        <span />
+                      )}
+                      <button style={{ ...button(false), marginLeft: 'auto', borderRadius: 999 }} onClick={() => openIncident(inc.key)}>View incident</button>
                     </div>
                   </div>
                 );
@@ -959,7 +1100,7 @@ function OverviewView({ notify }) {
           )}
 
           {overview.recovered && overview.recovered.length ? (
-            <div style={{ ...card, marginTop: 14 }}>
+            <div style={{ ...card, borderRadius: 8, marginTop: 14 }}>
               <h4 style={cardTitle}>Recently recovered</h4>
               {overview.recovered.map((inc) => (
                 <div key={inc.key} style={{ fontSize: 13, padding: '3px 0' }}>
@@ -981,6 +1122,7 @@ export default function App() {
   const [mode, setMode] = useState('detecting');
   const [selected, setSelected] = useState(null);
   const [showList, setShowList] = useState(false);
+  const [wsTab, setWsTab] = useState('overview');
   const [search, setSearch] = useState('');
   const [proposal, setProposal] = useState(null);
   const [loadingStage, setLoadingStage] = useState('starting');
@@ -1140,37 +1282,91 @@ export default function App() {
     }
   };
 
-  const header = (
-    <header
-      style={{
-        display: 'flex',
-        flexWrap: 'wrap',
-        gap: 8,
-        alignItems: 'center',
-        padding: isPanel ? 0 : '12px 16px',
-        borderBottom: isPanel ? 'none' : `1px solid ${palette.border}`,
-        background: palette.canvas,
-      }}
-    >
-      <strong style={{ fontSize: isPanel ? 16 : 18 }}>{issueKey}</strong>
-      {incident ? <span style={chip(incident.state, palette.brand)}>{incident.state}</span> : null}
-      {incident && incident.severity ? <span style={chip(incident.severity, palette.danger)}>{incident.severity}</span> : null}
-      {incident && incident.triage ? <span style={chip('triage', palette.warning)}>triage</span> : null}
-      {data.demo ? <span style={chip('Demo data', palette.warning)}>Demo data</span> : null}
-      {incident ? (
-        <span style={{ fontSize: 13, color: palette.subtle }}>
-          {incident.assetId} &middot; {(data.briefing && data.briefing.owner.name) || (data.briefing && data.briefing.owner.teamRef) || 'unmapped'} &middot; {incident.occurrenceCount} {incident.occurrenceCount === 1 ? 'observation' : 'observations'}
-        </span>
-      ) : (
-        <span style={{ fontSize: 13, color: palette.subtle }}>No SignalGraph incident linked to this issue.</span>
-      )}
-      <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        {isPanel ? (
+  const briefingData = data.briefing || null;
+  const problemData = (briefingData && briefingData.problem) || null;
+  const friendlyWsState =
+    incident && (incident.state === 'open' || incident.state === 'investigating') ? 'Investigating' : incident && incident.state;
+  const downtimeLabel = (() => {
+    if (!problemData) return null;
+    if (problemData.state && problemData.state !== 'recovered' && problemData.ageMinutes != null) {
+      return problemData.ageMinutes < 60 ? `${problemData.ageMinutes} min` : fmtMinutes(problemData.ageMinutes);
+    }
+    const first = problemData.firstSeen ? Date.parse(problemData.firstSeen) : NaN;
+    const last = problemData.lastSeen ? Date.parse(problemData.lastSeen) : NaN;
+    if (Number.isFinite(first) && Number.isFinite(last) && last >= first) {
+      const mins = Math.round((last - first) / 60000);
+      return mins < 60 ? `${mins} min` : fmtMinutes(mins);
+    }
+    return null;
+  })();
+  const statTile = (label, value, sub) => (
+    <div style={{ flex: '1 1 160px', background: palette.sunken, border: `1px solid ${palette.border}`, borderRadius: 8, padding: '10px 12px' }}>
+      <div style={{ fontSize: 12, color: palette.subtle }}>{label}</div>
+      <div style={{ fontSize: 18, fontWeight: 700, marginTop: 2 }}>{value}</div>
+      <div style={{ fontSize: 11, color: palette.subtle }}>{sub}</div>
+    </div>
+  );
+
+  const header = isPanel ? (
+    <header style={{ padding: 0 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+        <strong style={{ fontSize: 16 }}>{issueKey}</strong>
+        {incident ? <span style={chip(friendlyWsState, palette.brand)}>{friendlyWsState}</span> : null}
+        {incident && incident.severity ? <span style={chip(incident.severity, palette.danger)}>{incident.severity}</span> : null}
+        {incident && incident.triage ? <span style={chip('triage', palette.warning)}>triage</span> : null}
+        {data.demo ? <span style={chip('Demo data', palette.warning)}>Demo data</span> : null}
+        <span style={{ marginLeft: 'auto' }}>
           <button style={button(true)} onClick={openFull} disabled={!incident}>Open full incident</button>
-        ) : (
-          <button style={button(false)} onClick={backToIssue}>Back to Jira issue</button>
-        )}
+        </span>
       </div>
+      {incident ? (
+        <div style={{ fontSize: 13, color: palette.subtle, marginTop: 4 }}>
+          {(briefingData && briefingData.headline) || incident.assetId} &middot;{' '}
+          {(briefingData && briefingData.owner.name) || (briefingData && briefingData.owner.teamRef) || 'unmapped'}
+        </div>
+      ) : (
+        <div style={{ fontSize: 13, color: palette.subtle, marginTop: 4 }}>No SignalGraph incident linked to this issue.</div>
+      )}
+    </header>
+  ) : (
+    <header style={{ padding: '16px 20px', borderBottom: `1px solid ${palette.border}`, background: palette.canvas }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <span style={{ fontSize: 12, color: palette.subtle }}>Incidents / {issueKey}</span>
+        <span style={{ marginLeft: 'auto', display: 'inline-flex', gap: 8, alignItems: 'center' }}>
+          {incident && incident.severity ? (
+            <span style={chip(`${incident.severity} priority`, palette.danger)}>{incident.severity} priority</span>
+          ) : null}
+          <button style={button(false)} onClick={backToIssue}>Back to Jira issue</button>
+        </span>
+      </div>
+      <h1 style={{ fontSize: 20, margin: '6px 0 0', lineHeight: 1.3 }}>
+        {(briefingData && briefingData.headline) || issueKey}
+      </h1>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+        {incident ? <span style={chip(friendlyWsState, palette.brand)}>{friendlyWsState}</span> : null}
+        {incident && incident.environment ? <span style={chip(incident.environment, palette.disabled)}>{incident.environment}</span> : null}
+        {incident && incident.verificationReopens > 0 ? (
+          <span style={chip(`Reopened ${incident.verificationReopens}×`, palette.danger)}>Reopened {incident.verificationReopens}×</span>
+        ) : null}
+        {incident && incident.triage ? <span style={chip('triage — no owner mapped', palette.warning)}>triage</span> : null}
+        {data.demo ? <span style={chip('Demo data', palette.warning)}>Demo data</span> : null}
+        {!incident ? <span style={{ fontSize: 13, color: palette.subtle }}>No SignalGraph incident linked to this issue.</span> : null}
+      </div>
+      {incident ? (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: 14 }}>
+          {statTile('Downtime', downtimeLabel || '—', problemData ? 'since first signal' : '')}
+          {statTile(
+            'Campaigns affected',
+            briefingData && briefingData.businessImpact ? briefingData.businessImpact.campaigns : '—',
+            briefingData && briefingData.businessImpact ? 'on this asset today' : 'not quantified in evidence'
+          )}
+          {statTile(
+            'Scheduled plays',
+            briefingData && briefingData.businessImpact ? briefingData.businessImpact.playsBooked : '—',
+            briefingData && briefingData.businessImpact ? 'booked today on this asset' : 'not quantified in evidence'
+          )}
+        </div>
+      ) : null}
     </header>
   );
 
@@ -1204,56 +1400,140 @@ export default function App() {
   );
 
   if (!isPanel) {
+    const pendingCount = ((data.tasks || []).filter((t) => t.status === 'pending-approval')).length;
+    const tabsDef = [
+      ['overview', 'Overview'],
+      ['graph', 'Impact graph'],
+      ['tasks', pendingCount ? `Tasks (${pendingCount} awaiting approval)` : 'Tasks'],
+      ['timeline', 'Timeline'],
+      ['evidence', 'Evidence'],
+    ];
+    const gotoTasks = () => {
+      setWsTab('tasks');
+      setTimeout(() => {
+        const el = document.getElementById('sg-tasks');
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
+    };
     return (
       <div style={{ minHeight: '100vh', fontFamily: 'system-ui, sans-serif', color: palette.text, background: palette.sunken }}>
         {header}
+        <div style={{ background: palette.canvas, borderBottom: `1px solid ${palette.border}`, padding: '0 20px' }} role="tablist" aria-label="Incident workspace sections">
+          {tabsDef.map(([id, label]) => (
+            <button
+              key={id}
+              role="tab"
+              aria-selected={wsTab === id}
+              onClick={() => setWsTab(id)}
+              style={{
+                border: 'none',
+                background: 'none',
+                padding: '10px 4px',
+                marginRight: 20,
+                cursor: 'pointer',
+                fontSize: 13,
+                fontWeight: wsTab === id ? 700 : 400,
+                color: wsTab === id ? palette.brand : palette.subtle,
+                borderBottom: wsTab === id ? `2px solid ${palette.brand}` : '2px solid transparent',
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         {banner ? (
           <div style={{ padding: '12px 16px 0' }}>
             <ActionBanner banner={banner} onDismiss={() => setBanner(null)} />
           </div>
         ) : null}
-        <div style={{ padding: '12px 16px 0' }}>
-          <Briefing briefing={data.briefing} demo={data.demo} />
-        </div>
-        <div style={{ display: 'flex', alignItems: 'flex-start', flexWrap: 'wrap' }}>
-          <div style={{ flex: 1, minWidth: 320, padding: '12px 16px 16px' }}>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
-              <strong style={{ fontSize: 14 }}>Impact graph</strong>
-              <span style={{ fontSize: 12, color: palette.subtle }}>Click a node for evidence &amp; freshness. Colour = that service’s own signal (red affected · green working · grey no signal yet).</span>
-              <span style={{ marginLeft: 'auto' }}>{graphStatusLine}</span>
-            </div>
-            <div style={{ background: palette.canvas, borderRadius: 10, padding: 12, marginTop: 8, border: `1px solid ${palette.border}` }}>
-              {toolbar}
-              {workspaceBody}
+
+        {wsTab === 'overview' ? (
+          <div style={{ padding: '12px 16px 16px' }}>
+            <Briefing briefing={data.briefing} demo={data.demo} onReviewTasks={gotoTasks} />
+            <div style={{ ...card, borderRadius: 8, marginTop: 12 }}>
+              <Section title="Incident details" compact><IncidentSummary data={data} /></Section>
             </div>
           </div>
-          <aside style={{ width: 380, flex: '0 1 380px', margin: '12px 16px 16px 0', padding: 16, boxSizing: 'border-box', background: palette.canvas, border: `1px solid ${palette.border}`, borderRadius: 10 }}>
-            <Section title="Evidence — why we believe this" compact><EvidenceList evidence={evidence} observations={observations} /></Section>
-            <div id="sg-tasks" style={{ scrollMarginTop: 12 }}>
+        ) : null}
+
+        {wsTab === 'graph' ? (
+          <div style={{ padding: '12px 16px 16px' }}>
+            <div style={{ ...card, borderRadius: 8, padding: 12 }}>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
+                <strong style={{ fontSize: 14 }}>Incident impact graph</strong>
+                <span style={{ fontSize: 12, color: palette.subtle }}>
+                  {issueKey} · Upstream and downstream dependencies. Click a node for its health, provenance, basis and freshness; colour = that service&apos;s own signal.
+                </span>
+                <span style={{ marginLeft: 'auto' }}>{graphStatusLine}</span>
+              </div>
+              {toolbar}
+              {workspaceBody}
+              <div style={{ fontSize: 12, color: palette.subtle, marginTop: 8 }}>
+                Where dependency information is unavailable, services are shown as unknown impact — never assumed unaffected or affected.
+              </div>
+            </div>
+          </div>
+        ) : null}
+
+        {wsTab === 'tasks' ? (
+          <div id="sg-tasks" style={{ scrollMarginTop: 12, padding: '12px 16px 16px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 360px), 1fr))', gap: 12, alignItems: 'start' }}>
+            <div style={{ ...card, borderRadius: 8 }}>
               <Section title="Follow-up tasks" compact>
                 <TaskPlan tasks={data.tasks} onApprove={approveTask} />
               </Section>
             </div>
-            <Section title="Details" compact><IncidentSummary data={data} /></Section>
-            <Section title="Timeline" compact>
-              <div style={{ fontSize: 13, color: palette.subtle, lineHeight: 1.6 }}>
-                {(data.briefing && data.briefing.timeline || []).map((t) => (
-                  <div key={t.label}>{t.label}: {fmtDate(t.at)}</div>
-                ))}
-                {!(data.briefing && data.briefing.timeline || []).length ? '—' : null}
-              </div>
-            </Section>
-            <Section title="Approvals" compact>
-              <Approvals
-                issueKey={issueKey}
-                proposal={proposal}
-                setProposal={setProposal}
-                onNotify={notify}
-                onExecuted={reload}
-              />
-            </Section>
-          </aside>
-        </div>
+            <div style={{ ...card, borderRadius: 8 }}>
+              <Section title="Approvals" compact>
+                <Approvals
+                  issueKey={issueKey}
+                  proposal={proposal}
+                  setProposal={setProposal}
+                  onNotify={notify}
+                  onExecuted={reload}
+                />
+              </Section>
+            </div>
+          </div>
+        ) : null}
+
+        {wsTab === 'timeline' ? (
+          <div style={{ padding: '12px 16px 16px' }}>
+            <div style={{ ...card, borderRadius: 8 }}>
+              <Section title="Timeline" compact>
+                <div style={{ fontSize: 13, lineHeight: 1.6 }}>
+                  {((data.briefing && data.briefing.timeline) || []).map((t) => (
+                    <div key={t.label} style={{ display: 'flex', gap: 12, padding: '4px 0', borderBottom: `1px solid ${palette.border}` }}>
+                      <strong style={{ minWidth: 140 }}>{t.label}</strong>
+                      <span>{fmtDate(t.at)}</span>
+                    </div>
+                  ))}
+                  {!(data.briefing && data.briefing.timeline || []).length ? <div style={{ color: palette.subtle }}>—</div> : null}
+                </div>
+              </Section>
+              <Section title="Recorded observations" compact>
+                {(observations || []).length ? (
+                  (observations || []).slice(0, 20).map((obs) => (
+                    <div key={obs.id} style={{ fontSize: 13, padding: '6px 0', borderBottom: `1px solid ${palette.border}` }}>
+                      <strong>{obs.kind}</strong> <span style={{ color: palette.subtle }}>{fmtDate(obs.observedAt || obs.fetchedAt)}</span>
+                      <div>{obs.summary}</div>
+                    </div>
+                  ))
+                ) : (
+                  <div style={{ fontSize: 13, color: palette.subtle }}>No typed observations recorded for this incident.</div>
+                )}
+              </Section>
+            </div>
+          </div>
+        ) : null}
+
+        {wsTab === 'evidence' ? (
+          <div style={{ padding: '12px 16px 16px' }}>
+            <div style={{ ...card, borderRadius: 8 }}>
+              <Section title="Evidence — why we believe this" compact><EvidenceList evidence={evidence} observations={observations} /></Section>
+            </div>
+          </div>
+        ) : null}
+
         <DetailsDrawer node={selected} observations={observations} onClose={() => setSelected(null)} />
       </div>
     );
@@ -1281,8 +1561,6 @@ export default function App() {
               <GraphCanvas nodes={nodes} edges={edges} height={320} onNodeClick={setSelected} showFit={false} />
             )}
           </Section>
-          <Section title="Incident summary"><IncidentSummary data={data} /></Section>
-          <Section title="Evidence"><EvidenceList evidence={evidence} observations={observations} /></Section>
           <div id="sg-tasks" style={{ scrollMarginTop: 12 }}>
             <Section title="Follow-up tasks">
               <TaskPlan tasks={data.tasks} onApprove={approveTask} />

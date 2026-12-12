@@ -87,6 +87,24 @@ test('start-here orders owner, decision, runbook, then downstream verification',
   assert.match(b.startHere.find((s) => s.kind === 'verify-downstream')?.title || '', /Verify downstream/);
 });
 
+test('briefing separates confirmed facts from unconfirmed possible causes', () => {
+  const b = deriveBriefing(aqf3);
+  assert.ok(b.confirmedFacts.some((f) => /signalling \(screen heartbeat\)/.test(f)));
+  assert.ok(b.confirmedFacts.some((f) => /0 of 208 scheduled plays confirmed/.test(f)));
+  assert.ok(b.confirmedFacts.some((f) => /1 campaign.*96 booked plays/.test(f)));
+  // A missing heartbeat is a hypothesis set, never a stated cause.
+  assert.ok(b.possibleCauses.hypotheses.length >= 2);
+  assert.match(b.possibleCauses.note, /not by itself distinguish/);
+  assert.equal(b.businessImpact.campaigns, 1);
+  assert.equal(b.businessImpact.playsBooked, 96);
+  assert.equal(b.businessImpact.clientCount ?? b.businessImpact.clients, 1);
+  assert.deepEqual(b.recommendedResponse.map((s) => s.kind), b.startHere.map((s) => s.kind));
+
+  const recovered = deriveBriefing({ ...aqf3, incident: { ...aqf3.incident, state: 'recovered' } });
+  assert.deepEqual(recovered.possibleCauses.hypotheses, []);
+  assert.equal(recovered.businessImpact.ads[0].atRisk, false);
+});
+
 test('unmapped owner stays unmapped with an assign-owner first step (no guessed person)', () => {
   const b = deriveBriefing({
     incident: { assetId: 'mystery-svc', state: 'investigating', triage: true, ownerAccountId: 'raw-id-123', occurrenceCount: 3 },

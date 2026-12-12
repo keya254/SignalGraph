@@ -1,12 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import ForgeReconciler, {
+  Box,
   Button,
   CodeBlock,
   DynamicTable,
   EmptyState,
   Heading,
   Inline,
+  LinkButton,
   Lozenge,
+  ProgressBar,
   SectionMessage,
   Stack,
   Tab,
@@ -26,12 +29,6 @@ const Kpi = ({ label, value }) => (
   </Stack>
 );
 
-const stateAppearance = (state) => {
-  if (state === 'recovered' || state === 'resolved' || state === 'closed') return 'success';
-  if (state === 'needs-owner' || state === 'unowned') return 'moved';
-  return 'inprogress';
-};
-
 const emptyMapping = {
   externalId: '',
   environment: 'production',
@@ -44,23 +41,93 @@ const emptyMapping = {
   criticality: '',
 };
 
-const Operations = () => {
-  const [dash, setDash] = useState(null);
-  const [results, setResults] = useState(null);
-  const [loading, setLoading] = useState(false);
-  const [simMsg, setSimMsg] = useState(null);
+// ---------------------------------------------------------------------------
+// Operations overview + supporting tabs.
+//
+// Presentation follows the professional incident-intelligence redesign:
+// an executive header, four KPI tiles, a fleet-health summary derived from
+// each asset's own latest incident, and compact priority-ordered incident
+// cards that link into the dedicated incident workspace. Full explanations
+// live in the workspace, not on this landing page. Every number shown here
+// is derived from recorded incidents/assets/tasks — unmeasured metrics are
+// labelled as such rather than estimated.
+const tileProps = {
+  backgroundColor: 'color.background.neutral.subtle',
+  borderWidth: 'border.width',
+  borderColor: 'color.border',
+  borderRadius: 'radius.large',
+  padding: 'space.200',
+};
 
+const KpiTile = ({ label, value, sub, lozenge }) => (
+  <Box {...tileProps}>
+    <Stack space="space.050">
+      <Text>{label}</Text>
+      <Heading size="medium">{String(value)}</Heading>
+      {lozenge || (sub ? <Text>{sub}</Text> : null)}
+    </Stack>
+  </Box>
+);
+
+const friendlyState = (state) => {
+  if (!state) return 'Investigating';
+  if (state === 'open') return 'Investigating';
+  return String(state).charAt(0).toUpperCase() + String(state).slice(1);
+};
+
+const stateAppearance = (state) => {
+  if (state === 'recovered' || state === 'resolved' || state === 'closed') return 'success';
+  if (state === 'needs-owner' || state === 'unowned') return 'moved';
+  return 'inprogress';
+};
+
+const priorityLozenge = (label) => {
+  if (!label) return null;
+  const appearance = label === 'Critical' || label === 'High' ? 'danger' : label === 'Medium' ? 'warning' : 'default';
+  return <Lozenge appearance={appearance}>{label}</Lozenge>;
+};
+
+const impactLine = (inc) => {
+  if (inc.impact) {
+    return `${inc.impact.campaigns} campaign${inc.impact.campaigns === 1 ? '' : 's'} affected · ${inc.impact.plays} scheduled plays`;
+  }
+  const affected = inc.affected || {};
+  if (affected.alsoSignalling && affected.alsoSignalling.length) {
+    return `${affected.alsoSignalling.length} downstream service${affected.alsoSignalling.length === 1 ? '' : 's'} also signalling`;
+  }
+  if (inc.problem && inc.problem.observationSummary) return inc.problem.observationSummary;
+  return inc.assetId ? `${inc.assetId} — see incident for business impact` : 'See incident for business impact';
+};
+
+const ownerLine = (inc) => {
+  const owner = inc.owner || {};
+  if (owner.name) return owner.name;
+  if (owner.teamRef) return owner.teamRef;
+  return 'No owner mapped — triage';
+};
+
+function useOperations() {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState(null);
   const load = useCallback(async () => {
     try {
-      setDash(await invoke('getDashboard'));
+      setError(null);
+      setData(await invoke('getOperationsOverview'));
     } catch (e) {
-      setDash({ error: String(e) });
+      setError(String(e));
     }
   }, []);
-
   useEffect(() => {
     load();
   }, [load]);
+  return { data, error, load };
+}
+
+const Operations = () => {
+  const { data: dash, error, load } = useOperations();
+  const [results, setResults] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [simMsg, setSimMsg] = useState(null);
 
   const runDiag = async () => {
     setLoading(true);
@@ -99,102 +166,489 @@ const Operations = () => {
     }
   };
 
-  const counts = dash?.counts || { active: 0, unowned: 0, total: 0 };
-  const incidents = dash?.incidents || [];
+  const counts = (dash && dash.counts) || {};
+  const incidents = (dash && dash.active) || [];
+  const fleet = (dash && dash.fleet) || null;
+  const fleetCounts = (fleet && fleet.counts) || null;
+  const impact = (dash && dash.businessImpact) || null;
+  const monitoring = (dash && dash.monitoring) || null;
+  const recovered = (dash && dash.recovered) || [];
 
   return (
     <Stack space="space.300">
-      <Inline space="space.400">
-        <Kpi label="Active" value={counts.active} />
-        <Kpi label="Unowned" value={counts.unowned} />
-        <Kpi label="Total incidents" value={counts.total} />
+      <Inline spread alignBlock="center">
+        <Stack space="space.050">
+          <Heading size="large">SignalGraph</Heading>
+          <Text>Incident intelligence &amp; operations — from operational signals to coordinated action.</Text>
+        </Stack>
+        <Inline space="space.100" alignBlock="center">
+          {monitoring && monitoring.enabledSources > 0 ? (
+            <Lozenge appearance="success">Monitoring connected · {monitoring.enabledSources} source{monitoring.enabledSources === 1 ? '' : 's'}</Lozenge>
+          ) : monitoring ? (
+            <Lozenge appearance="moved">No monitoring source configured</Lozenge>
+          ) : null}
+          <Button onClick={load}>Refresh</Button>
+        </Inline>
       </Inline>
 
-      {incidents.length === 0 ? (
-        <EmptyState
-          header="No incidents yet"
-          description="Send a signed event to the web trigger to see incidents appear here."
+      {error ? (
+        <SectionMessage appearance="error" title="Could not load the operations overview">
+          <Text>{error}</Text>
+        </SectionMessage>
+      ) : null}
+
+      <Inline space="space.200" shouldWrap>
+        <KpiTile
+          label="Active incidents"
+          value={counts.activeIncidents ?? 0}
+          lozenge={
+            counts.highPriorityActive ? (
+              <Lozenge appearance="danger">{counts.highPriorityActive} high priority</Lozenge>
+            ) : (
+              <Text>No high-priority incidents</Text>
+            )
+          }
         />
+        <KpiTile
+          label="Monitored assets"
+          value={fleetCounts ? fleetCounts.total : '—'}
+          sub={fleetCounts ? `${fleetCounts.withActiveIncident} with an active incident` : 'No asset mappings yet'}
+        />
+        <KpiTile
+          label="Affected campaigns"
+          value={impact && impact.hasData ? impact.campaignsAffected : '—'}
+          sub={impact && impact.hasData ? `${impact.scheduledPlays} scheduled plays at risk` : 'No quantified impact recorded'}
+        />
+        <KpiTile
+          label="Pending approvals"
+          value={counts.awaitingApproval ?? 0}
+          lozenge={
+            counts.awaitingApproval ? (
+              <Lozenge appearance="warning">Requires human action</Lozenge>
+            ) : (
+              <Text>Nothing waiting on you</Text>
+            )
+          }
+        />
+      </Inline>
+
+      {fleetCounts && fleetCounts.total > 0 ? (
+        <Stack space="space.100">
+          <Heading size="small">Infrastructure health</Heading>
+          <Inline space="space.200" shouldWrap>
+            <Lozenge appearance="danger">{fleetCounts.down} offline</Lozenge>
+            <Lozenge appearance="warning">{fleetCounts.degraded} degraded</Lozenge>
+            <Lozenge appearance="success">{fleetCounts.working} working</Lozenge>
+            <Lozenge>{fleetCounts.unknown} no signal yet — unknown</Lozenge>
+          </Inline>
+          <Text>
+            Derived from each asset&apos;s own latest incident (active heartbeat incident = offline, other active incident =
+            degraded, fresh recovery signal = working). No signal is shown as unknown — it is not proof an asset is healthy.
+            See Monitored assets for the per-asset view.
+          </Text>
+        </Stack>
+      ) : null}
+
+      <Stack space="space.100">
+        <Inline spread alignBlock="center">
+          <Heading size="medium">Active incidents</Heading>
+          <Text>Priority: highest first</Text>
+        </Inline>
+        {incidents.length === 0 ? (
+          <EmptyState
+            header="No active incidents"
+            description="SignalGraph is monitoring in the background. New signed signals will appear here as compact incident cards — open one for its briefing, business impact and recommended response."
+          />
+        ) : (
+          incidents.map((inc) => {
+            const progress = inc.taskProgress || { created: 0, total: 0, pendingApproval: 0 };
+            return (
+              <Box key={inc.key} {...tileProps}>
+                <Stack space="space.100">
+                  <Inline spread alignBlock="center">
+                    <Text>{inc.key} · {inc.category || 'Service'} · {inc.assetId || ''}</Text>
+                    {priorityLozenge(inc.priorityLabel)}
+                  </Inline>
+                  <Heading size="small">{inc.headline}</Heading>
+                  <Text>{impactLine(inc)}</Text>
+                  <Inline spread alignBlock="center">
+                    <Text>{ownerLine(inc)}</Text>
+                    <Lozenge appearance={stateAppearance(inc.state)}>{friendlyState(inc.state)}</Lozenge>
+                  </Inline>
+                  {progress.total > 0 ? (
+                    <Stack space="space.050">
+                      <ProgressBar value={progress.total ? progress.created / progress.total : 0} ariaLabel={`${progress.created} of ${progress.total} tasks created`} />
+                      <Text>{progress.created}/{progress.total} tasks created</Text>
+                    </Stack>
+                  ) : (
+                    <Text>No follow-up tasks yet</Text>
+                  )}
+                  <Inline spread alignBlock="center">
+                    {progress.pendingApproval > 0 ? (
+                      <Lozenge appearance="warning">Approval required</Lozenge>
+                    ) : (
+                      <Text>{inc.verificationReopens > 0 ? `Reopened ${inc.verificationReopens}× — verify recovery before finishing` : ''}</Text>
+                    )}
+                    <LinkButton href={`/browse/${inc.key}`}>View incident</LinkButton>
+                  </Inline>
+                </Stack>
+              </Box>
+            );
+          })
+        )}
+      </Stack>
+
+      {recovered.length ? (
+        <Stack space="space.050">
+          <Heading size="small">Recently recovered</Heading>
+          {recovered.map((inc) => (
+            <Text key={inc.key}>{inc.key} — {inc.assetId} · {inc.summary || 'recovered'}</Text>
+          ))}
+        </Stack>
+      ) : null}
+
+      <Stack space="space.100">
+        <Heading size="small">Demo simulator</Heading>
+        <Text>
+          Synthetic demo controls (SmartAd Media, Nairobi screens). These send signed events through the real
+          intake pipeline — they are for evaluation, not the production workflow.
+        </Text>
+        <Inline space="space.100" shouldWrap>
+          <Button appearance="primary" onClick={() => simulateScenario('smartad-screens-down')} isDisabled={loading}>
+            2 screens down (CBD + Airport Rd)
+          </Button>
+          <Button onClick={() => simulateScenario('smartad-campaign-app-error')} isDisabled={loading}>
+            Campaign app errors
+          </Button>
+          <Button onClick={() => simulateScenario('smartad-review-backlog')} isDisabled={loading}>
+            Review backlog
+          </Button>
+          <Button onClick={() => simulateScenario('smartad-scheduler-error')} isDisabled={loading}>
+            Playout scheduler errors
+          </Button>
+          <Button onClick={() => simulateScenario('smartad-screens-down-recovery')} isDisabled={loading}>
+            Recover both screens
+          </Button>
+          <Button onClick={() => simulateScenario('smartad-campaign-app-error-recovery')} isDisabled={loading}>
+            Recover campaign app
+          </Button>
+          <Button onClick={seedDemo} isDisabled={loading}>
+            Load demo mappings
+          </Button>
+          <Button onClick={() => simulateScenario('outage')} isDisabled={loading}>
+            Send outage event
+          </Button>
+          <Button onClick={() => simulateScenario('duplicates')} isDisabled={loading}>
+            Send 5 duplicate observations
+          </Button>
+          <Button onClick={() => simulateScenario('recovery')} isDisabled={loading}>
+            Send recovery
+          </Button>
+          <Button onClick={runDiag} isDisabled={loading}>
+            {loading ? 'Running…' : 'Run integration diagnostics'}
+          </Button>
+        </Inline>
+        {simMsg ? <Text>{simMsg}</Text> : null}
+        {results ? <CodeBlock language="json" text={JSON.stringify(results, null, 2)} /> : null}
+      </Stack>
+    </Stack>
+  );
+};
+
+const IncidentsTab = () => {
+  const [dash, setDash] = useState(null);
+  useEffect(() => {
+    invoke('getDashboard')
+      .then(setDash)
+      .catch((e) => setDash({ error: String(e) }));
+  }, []);
+  if (!dash) return <Text>Loading incidents…</Text>;
+  if (dash.error) {
+    return (
+      <SectionMessage appearance="error" title="Could not load incidents">
+        <Text>{dash.error}</Text>
+      </SectionMessage>
+    );
+  }
+  const incidents = dash.incidents || [];
+  const rank = (s) => ({ critical: 0, high: 1, medium: 2, low: 3 }[String(s || '').toLowerCase()] ?? 4);
+  const sorted = incidents.slice().sort((a, b) => rank(a.severity) - rank(b.severity));
+  return (
+    <Stack space="space.200">
+      <Heading size="medium">Incidents</Heading>
+      <Text>Active, resolved and historical incidents recorded by SignalGraph, highest priority first. Open an incident for its workspace.</Text>
+      {sorted.length === 0 ? (
+        <EmptyState header="No incidents recorded" description="Send a signed event from your monitoring tool to create the first incident." />
       ) : (
         <DynamicTable
           head={{
             cells: [
               { key: 'key', content: 'Incident' },
-              { key: 'asset', content: 'Service' },
+              { key: 'asset', content: 'Service / asset' },
               { key: 'signal', content: 'Signal' },
               { key: 'state', content: 'State' },
-              { key: 'severity', content: 'Severity' },
+              { key: 'severity', content: 'Priority' },
               { key: 'lastSeen', content: 'Last seen' },
             ],
           }}
-          rows={incidents.map((incident) => ({
+          rows={sorted.map((incident) => ({
             key: incident.key,
             cells: [
-              { key: 'key', content: incident.key },
+              { key: 'key', content: <LinkButton href={`/browse/${incident.key}`}>{incident.key}</LinkButton> },
               { key: 'asset', content: incident.assetId || '—' },
               { key: 'signal', content: incident.signalType || '—' },
-              { key: 'state', content: <Lozenge appearance={stateAppearance(incident.state)}>{incident.state}</Lozenge> },
-              { key: 'severity', content: incident.severity || '—' },
+              { key: 'state', content: <Lozenge appearance={stateAppearance(incident.state)}>{friendlyState(incident.state)}</Lozenge> },
+              { key: 'severity', content: priorityLozenge(incident.severity) || incident.severity || '—' },
               { key: 'lastSeen', content: incident.lastSeen || '—' },
             ],
           }))}
         />
       )}
+    </Stack>
+  );
+};
 
-      <Inline space="space.200">
-        <Button appearance="primary" onClick={runDiag} isDisabled={loading}>
-          {loading ? 'Running...' : 'Run integration diagnostics'}
-        </Button>
-        <Button onClick={load}>Refresh</Button>
-      </Inline>
+const assetStatusLozenge = (asset) => {
+  if (asset.status === 'down') return <Lozenge appearance="danger">{asset.statusLabel}</Lozenge>;
+  if (asset.status === 'degraded') return <Lozenge appearance="warning">{asset.statusLabel}</Lozenge>;
+  if (asset.status === 'working') return <Lozenge appearance="success">{asset.statusLabel}</Lozenge>;
+  return <Lozenge>{asset.statusLabel}</Lozenge>;
+};
 
-      <Heading size="small">Simulator</Heading>
-      <Inline space="space.200">
-        <Button onClick={() => simulateScenario('outage')} isDisabled={loading}>
-          Send outage event
-        </Button>
-        <Button onClick={() => simulateScenario('duplicates')} isDisabled={loading}>
-          Send 5 duplicate observations
-        </Button>
-        <Button onClick={() => simulateScenario('recovery')} isDisabled={loading}>
-          Send recovery
-        </Button>
-      </Inline>
-
-      <Heading size="small">SmartAd Media demo (synthetic) — Nairobi screens</Heading>
+const AssetsTab = () => {
+  const { data } = useOperations();
+  const [search, setSearch] = useState('');
+  const assets = ((data && data.fleet && data.fleet.assets) || []).filter((a) =>
+    !search.trim() || `${a.externalId} ${a.type} ${a.teamRef || ''} ${a.location || ''}`.toLowerCase().includes(search.trim().toLowerCase())
+  );
+  return (
+    <Stack space="space.200">
+      <Heading size="medium">Monitored assets</Heading>
       <Text>
-        Advertisers submit campaigns in the SmartAd app; applications are reviewed against criteria
-        (approve, or deny with the reason so the customer can fix and resubmit). Approved ads play on
-        20 screens around Nairobi; each screen reports heartbeat + proof-of-play counts.
+        Central inventory of mapped assets, regardless of which tool reports them. Status is derived from each
+        asset&apos;s own latest incident; &ldquo;no signal yet&rdquo; is unknown, not healthy. Owners are configured per
+        asset in Integrations → Service mappings.
       </Text>
-      <Inline space="space.100">
-        <Button appearance="primary" onClick={() => simulateScenario('smartad-screens-down')} isDisabled={loading}>
-          2 screens down (CBD + Airport Rd)
-        </Button>
-        <Button onClick={() => simulateScenario('smartad-campaign-app-error')} isDisabled={loading}>
-          Campaign app errors
-        </Button>
-        <Button onClick={() => simulateScenario('smartad-review-backlog')} isDisabled={loading}>
-          Review backlog
-        </Button>
-        <Button onClick={() => simulateScenario('smartad-scheduler-error')} isDisabled={loading}>
-          Playout scheduler errors
-        </Button>
-      </Inline>
-      <Inline space="space.100">
-        <Button onClick={() => simulateScenario('smartad-screens-down-recovery')} isDisabled={loading}>
-          Recover both screens
-        </Button>
-        <Button onClick={() => simulateScenario('smartad-campaign-app-error-recovery')} isDisabled={loading}>
-          Recover campaign app
-        </Button>
-        <Button onClick={seedDemo} isDisabled={loading}>
-          Load demo mappings
-        </Button>
-      </Inline>
-      {simMsg ? <Text>{simMsg}</Text> : null}
+      <Textfield name="assetSearch" placeholder="Search assets…" value={search} onChange={(e) => setSearch(e && e.target ? e.target.value : '')} />
+      {!data ? (
+        <Text>Loading assets…</Text>
+      ) : assets.length === 0 ? (
+        <EmptyState header="No assets match" description="Map a service in Integrations so its signals route to the right project, owner and runbook." />
+      ) : (
+        <DynamicTable
+          head={{
+            cells: [
+              { key: 'asset', content: 'Asset' },
+              { key: 'type', content: 'Type' },
+              { key: 'env', content: 'Environment' },
+              { key: 'team', content: 'Team' },
+              { key: 'project', content: 'Jira project' },
+              { key: 'status', content: 'Status' },
+              { key: 'incident', content: 'Incident' },
+            ],
+          }}
+          rows={assets.map((asset) => ({
+            key: asset.externalId,
+            cells: [
+              {
+                key: 'asset',
+                content: (
+                  <Stack space="space.050">
+                    <Text>{asset.externalId}{asset.location ? ` — ${asset.location}` : ''}</Text>
+                    <Text>{[asset.projectKey, asset.criticality ? `${asset.criticality} criticality` : null, asset.demo ? 'demo data' : null].filter(Boolean).join(' · ')}</Text>
+                  </Stack>
+                ),
+              },
+              { key: 'type', content: asset.type },
+              { key: 'env', content: asset.environment || '—' },
+              { key: 'team', content: asset.teamRef || '—' },
+              { key: 'project', content: asset.projectKey || 'triage' },
+              { key: 'status', content: assetStatusLozenge(asset) },
+              {
+                key: 'incident',
+                content: asset.incidentKey ? <LinkButton href={`/browse/${asset.incidentKey}`}>{asset.incidentKey}</LinkButton> : '—',
+              },
+            ],
+          }))}
+        />
+      )}
+    </Stack>
+  );
+};
 
-      {results ? <CodeBlock language="json" text={JSON.stringify(results, null, 2)} /> : null}
+const DependencyTab = () => {
+  const { data } = useOperations();
+  const active = (data && data.active) || [];
+  const group = (label, items, emptyText) => (
+    <Stack space="space.050">
+      <Text>{label} ({items.length})</Text>
+      <Text>{items.length ? items.map((s) => (s.incidentKey ? `${s.label} (${s.incidentKey})` : s.label)).join(', ') : emptyText}</Text>
+    </Stack>
+  );
+  return (
+    <Stack space="space.200">
+      <Heading size="medium">Dependency graph</Heading>
+      <Text>
+        Configured relationships between technical and business resources, assessed per service from its own
+        signal. The interactive graph — with per-node provenance and evidence — lives in each incident workspace:
+        open the Jira incident and choose SignalGraph Explorer → Open full incident.
+      </Text>
+      {!data ? (
+        <Text>Loading dependencies…</Text>
+      ) : active.length === 0 ? (
+        <EmptyState header="No active incidents" description="When an incident is active, its downstream services and their evidence-based status appear here." />
+      ) : (
+        active.map((inc) => {
+          const affected = inc.affected || {};
+          return (
+            <Box key={inc.key} {...tileProps}>
+              <Stack space="space.100">
+                <Inline spread alignBlock="center">
+                  <Heading size="small">{inc.key} — {inc.headline}</Heading>
+                  <LinkButton href={`/browse/${inc.key}`}>View incident</LinkButton>
+                </Inline>
+                {group('Directly affected', [{ label: (affected.direct && affected.direct.label) || inc.assetId || inc.key }], '—')}
+                {group('Also signalling (own signal)', affected.alsoSignalling || [], 'None — no downstream service has its own open signal')}
+                {group('Working (own recovery signal)', affected.working || [], 'None recorded')}
+                {group('Unknown impact — dependency only, no signal yet', affected.noSignal || [], 'No downstream services mapped')}
+              </Stack>
+            </Box>
+          );
+        })
+      )}
+    </Stack>
+  );
+};
+
+// Mirrors monitoringPolicy() in src/lib/dashboardView.mjs (unit-tested there);
+// duplicated here because the UI Kit bundle must not import outside its resource.
+const formatWindow = (seconds) => {
+  if (seconds < 60) return `${seconds} sec`;
+  return seconds % 60 === 0 ? `${seconds / 60} min` : `${(seconds / 60).toFixed(1).replace(/\.0$/, '')} min`;
+};
+
+const INTEGRATIONS = [
+  { name: 'Grafana', detail: 'Alert notifications via webhook (HMAC-signed)', status: 'Available now', appearance: 'success' },
+  { name: 'Prometheus Alertmanager', detail: 'Alertmanager events via webhook (HTTP Bearer/basic auth)', status: 'Available now', appearance: 'success' },
+  { name: 'Custom webhook / REST API', detail: 'Signed SignalGraph events (X-SG-* HMAC contract) from your backend or hardware forwarder', status: 'Available now', appearance: 'success' },
+  { name: 'Optional self-hosted gateway', detail: 'Docker gateway for HTTP health, dependency versions and hygiene probes inside your network', status: 'Available now', appearance: 'success' },
+  { name: 'Uptime Kuma', detail: 'Availability events', status: 'Planned — notification path being validated', appearance: 'default' },
+  { name: 'GitHub Actions / Dependabot', detail: 'CI and security events', status: 'Planned', appearance: 'default' },
+  { name: 'Sentry', detail: 'Application errors', status: 'Planned', appearance: 'default' },
+  { name: 'Datadog', detail: 'Infrastructure alerts', status: 'Planned — not yet supported', appearance: 'default' },
+  { name: 'AWS CloudWatch', detail: 'Cloud infrastructure events', status: 'Planned — not yet supported', appearance: 'default' },
+  { name: 'MQTT / IoT broker', detail: 'Device heartbeat and telemetry — forward via signed webhook or the gateway today', status: 'Planned', appearance: 'default' },
+];
+
+const IntegrationsCatalog = () => {
+  const [interval, setInterval] = useState(60);
+  const [missed, setMissed] = useState(3);
+  const [healthy, setHealthy] = useState(2);
+  const choice = (label, selected, onClick) => (
+    <Button key={label} appearance={selected ? 'primary' : 'default'} onClick={onClick}>{label}</Button>
+  );
+  return (
+    <Stack space="space.300">
+      <Stack space="space.100">
+        <Heading size="medium">Monitoring integrations</Heading>
+        <Text>
+          SignalGraph is the intelligence and response layer above your existing monitoring — you do not need to
+          replace Grafana, Prometheus or other tools. Connect each tool once, map its services to owners and
+          runbooks below, and SignalGraph turns its alerts into contextual Jira incidents.
+        </Text>
+      </Stack>
+      <Inline space="space.200" shouldWrap>
+        {INTEGRATIONS.map((item) => (
+          <Box key={item.name} {...tileProps}>
+            <Stack space="space.100">
+              <Heading size="small">{item.name}</Heading>
+              <Text>{item.detail}</Text>
+              <Lozenge appearance={item.appearance}>{item.status}</Lozenge>
+            </Stack>
+          </Box>
+        ))}
+      </Inline>
+      <Text>
+        Only integrations marked &ldquo;Available now&rdquo; have a working connector. Planned integrations are shown for
+        transparency and cannot be configured until their vendor payload and authentication are validated — SignalGraph
+        never asks you to paste a payload format it cannot yet verify.
+      </Text>
+
+      <Stack space="space.100">
+        <Heading size="small">Heartbeat watchdog — why silence needs a policy</Heading>
+        <Text>
+          Receiving webhooks alone is not continuous monitoring: a device that loses connectivity cannot send its own
+          failure notification. Hardware should report a heartbeat on a schedule, and a watchdog (your monitor, the
+          optional gateway, or your own forwarder) should raise a signed open event after a configurable number of
+          missed heartbeats — and a recovered event after healthy signals resume. The simulator below illustrates
+          that policy maths; SignalGraph itself confirms incidents from signed open/recovered events, never from
+          silence alone.
+        </Text>
+        <Text>Expected heartbeat interval</Text>
+        <Inline space="space.100">
+          {choice('30 sec', interval === 30, () => setInterval(30))}
+          {choice('60 sec', interval === 60, () => setInterval(60))}
+          {choice('5 min', interval === 300, () => setInterval(300))}
+        </Inline>
+        <Text>Consecutive missed heartbeats before suspected failure: {missed}</Text>
+        <Inline space="space.100">
+          {[2, 3, 5].map((n) => choice(`${n} missed`, missed === n, () => setMissed(n)))}
+        </Inline>
+        <Text>Healthy signals required for recovery: {healthy}</Text>
+        <Inline space="space.100">
+          {[1, 2, 3].map((n) => choice(`${n} healthy`, healthy === n, () => setHealthy(n)))}
+        </Inline>
+        <Inline space="space.200" shouldWrap>
+          <KpiTile label="Failure detection threshold" value={formatWindow(interval * missed)} sub="Nominal policy window" />
+          <KpiTile label="Recovery observation window" value={formatWindow(interval * healthy)} sub="Nominal policy window" />
+        </Inline>
+        <Text>Nominal windows exclude network delays and monitor scheduling latency. Duplicate suppression, stale-event rejection and flapping safeguards apply on top of this policy.</Text>
+      </Stack>
+    </Stack>
+  );
+};
+
+const ReportsTab = () => {
+  const { data } = useOperations();
+  if (!data) return <Text>Loading report…</Text>;
+  const reports = data.reports || {};
+  const counts = data.counts || {};
+  const categories = reports.byCategory || [];
+  const maxCategory = Math.max(1, ...categories.map((c) => c.count));
+  return (
+    <Stack space="space.300">
+      <Heading size="medium">Reports</Heading>
+      <Text>Reliability and incident-response metrics calculated from recorded SignalGraph incidents — nothing here is estimated.</Text>
+      <Inline space="space.200" shouldWrap>
+        <KpiTile label="Incidents resolved" value={reports.resolvedCount ?? 0} sub={`${counts.totalIncidents ?? 0} recorded in total`} />
+        <KpiTile label="Active incidents" value={counts.activeIncidents ?? 0} sub={`${counts.highPriorityActive ?? 0} high priority`} />
+        <KpiTile
+          label="Mean time to resolve"
+          value={reports.meanTimeToResolveMinutes != null ? `${reports.meanTimeToResolveMinutes} min` : '—'}
+          sub={reports.meanTimeToResolveSample ? `Based on ${reports.meanTimeToResolveSample} recovered incident${reports.meanTimeToResolveSample === 1 ? '' : 's'} (first → latest signal)` : 'No recovered incidents recorded yet'}
+        />
+        <KpiTile label="SLA overdue now" value={reports.slaOverdue ?? 0} sub="Active incidents past their response target" />
+        <KpiTile label="Duplicate observations suppressed" value={reports.duplicateObservationsSuppressed ?? 0} sub="Exact retries never double-counted" />
+        <KpiTile label="Reopenings after premature Done" value={reports.reopenings ?? 0} sub="Monitoring verification caught an unconfirmed fix" />
+      </Inline>
+      {reports.availabilityNote ? (
+        <SectionMessage appearance="info" title="Availability and detection time are not measured here">
+          <Text>{reports.availabilityNote} Mean time to detect is likewise not derivable from incident records, so it is not shown as a number.</Text>
+        </SectionMessage>
+      ) : null}
+      <Stack space="space.100">
+        <Heading size="small">Incidents by category</Heading>
+        {categories.map((c) => (
+          <Stack key={c.category} space="space.050">
+            <Inline spread>
+              <Text>{c.category}</Text>
+              <Text>{c.count}</Text>
+            </Inline>
+            <ProgressBar value={c.count / maxCategory} ariaLabel={`${c.category}: ${c.count} incidents`} />
+          </Stack>
+        ))}
+        <Text>Category is derived deterministically from each incident&apos;s signal type and asset (for example, screen heartbeat signals count as Hardware).</Text>
+      </Stack>
     </Stack>
   );
 };
@@ -664,7 +1118,7 @@ const ConnectGuide = () => {
 
       <Heading size="small">1 · Existing monitoring (Alertmanager / Grafana) — no new collector</Heading>
       <Text>
-        In Sources &amp; mappings, create a source with provider <strong>alertmanager</strong> or{' '}
+        In the Integrations tab, create a source with provider <strong>alertmanager</strong> or{' '}
         <strong>grafana</strong> and copy its secret once. Paste the provider URL shown there (plus{' '}
         <code>?source=&lt;sourceId&gt;</code>) into your Alertmanager webhook / Grafana contact point with
         the provider auth shown, map the service to its team/runbook, then use <strong>Send signed test
@@ -823,22 +1277,40 @@ const RoutingRules = () => {
 
 const App = () => (
   <Stack space="space.300">
-    <Heading size="large">SignalGraph</Heading>
     <Tabs id="signalgraph-tabs">
       <TabList>
-        <Tab>Operations</Tab>
-        <Tab>Sources &amp; mappings</Tab>
-        <Tab>Routing rules</Tab>
-        <Tab>Connect &amp; setup</Tab>
+        <Tab>Overview</Tab>
+        <Tab>Incidents</Tab>
+        <Tab>Monitored assets</Tab>
+        <Tab>Dependency graph</Tab>
+        <Tab>Integrations</Tab>
+        <Tab>Automations</Tab>
+        <Tab>Reports</Tab>
+        <Tab>Settings</Tab>
       </TabList>
       <TabPanel>
         <Operations />
       </TabPanel>
       <TabPanel>
-        <Admin />
+        <IncidentsTab />
+      </TabPanel>
+      <TabPanel>
+        <AssetsTab />
+      </TabPanel>
+      <TabPanel>
+        <DependencyTab />
+      </TabPanel>
+      <TabPanel>
+        <Stack space="space.300">
+          <IntegrationsCatalog />
+          <Admin />
+        </Stack>
       </TabPanel>
       <TabPanel>
         <RoutingRules />
+      </TabPanel>
+      <TabPanel>
+        <ReportsTab />
       </TabPanel>
       <TabPanel>
         <ConnectGuide />

@@ -56,14 +56,11 @@ resolver.define('approveProposal', async (req) => {
 
 // Pre-digested overview for the project-page landing view (no issue selected):
 // what happened, what's affected, what's been done and the remedy per active
-// incident. Task drag-management itself lives on Jira's native Board.
-resolver.define('getOverview', async (req) => {
-  const overview = await getOverview();
-  const visible = await Promise.all(
-    overview.active.map(async (inc) => ((await currentUserCanViewIssue(inc.key).catch(() => false)) ? inc : null))
-  );
-  return { ...overview, active: visible.filter(Boolean) };
-});
+// incident, plus fleet/business-impact/report aggregates. Visibility is
+// applied inside getOverview so aggregates never include hidden issues.
+resolver.define('getOverview', async () =>
+  getOverview({ canView: (key) => currentUserCanViewIssue(key) })
+);
 
 // Simple board for the project-page landing view (no issue selected).
 resolver.define('getBoard', async (req) => {

@@ -130,9 +130,39 @@ the derived briefing, evidence-based impact assessment and snake-layout graph) w
 SmartAd screen incidents via diagnostics, and provider web-trigger endpoints respond correctly. A
 browser pass of the new project-page navigation remains.
 
+### Operations experience (professional redesign)
+
+The global page and the project page share one navigation model and design language (Atlassian tokens:
+primary `#1868DB`, text `#172B4D`, surface `#F7F8F9`, critical `#C9372C`, warning `#B65C02`, healthy
+`#216E4E`, AI accent `#6554C0` used sparingly for the briefing, 8px card radius):
+
+- **Global page tabs** — Overview (executive header, KPI tiles, fleet health, compact
+  priority-ordered incident cards with a View-incident link; full explanations live in the workspace,
+  not on the landing page), Incidents, Monitored assets, Dependency graph (evidence-based downstream
+  status per incident), Integrations (connector catalogue: Grafana/Alertmanager/custom webhook and the
+  optional gateway marked available; Uptime Kuma, GitHub, Sentry, Datadog, CloudWatch and MQTT marked
+  planned — never presented as configurable), Automations (routing rules), Reports, and Settings
+  (connect/setup guide). A heartbeat-watchdog policy simulator in Integrations illustrates how missed
+  heartbeats convert to a detection window; SignalGraph itself confirms incidents only from signed
+  open/recovered events, never from silence alone.
+- **Project-page overview** — the same KPI tiles, fleet-health bar and compact cards, opening the
+  dedicated workspace per incident.
+- **Incident workspace tabs** — Overview / Impact graph / Tasks / Timeline / Evidence. The briefing
+  separates **confirmed facts** from **possible causes (not confirmed)** — a missing heartbeat is
+  presented as hypotheses (power, network, player), never as a diagnosis — followed by quantified
+  business impact (campaigns/plays at risk on that asset), a recommended response, and a
+  *Decision required* box for approval-gated work.
+- **Honest metrics** — every number is derived in `src/lib/dashboardView.mjs` (pure, unit-tested)
+  from recorded incidents/assets/tasks: fleet status from each asset's own latest incident (no signal
+  = unknown, never healthy), business impact summed from recorded ad schedules, MTTR from recovered
+  incidents' first→latest-signal durations. Availability and mean-time-to-detect are explicitly
+  *not measured* (SignalGraph records incident signals, not continuous uptime) and are shown as such
+  rather than estimated. Overview aggregates are visibility-filtered per issue in both resolvers, and
+  the monitored-assets payload never includes raw owner account IDs.
+
 ### Integrations-first onboarding
 
-The global page now has a **Sources & mappings** tab for Jira administrators. It creates, rotates and
+The global page now has a **Integrations** tab for Jira administrators. It creates, rotates and
 revokes sources (revealing each signing secret once), shows the intake URL and wire contract, sends
 a signed test event through the real intake pipeline, and maps a service/asset to its environment,
 Jira project/issue type, owner, team and Confluence runbook. Unmapped assets still go to triage.
@@ -254,7 +284,7 @@ automatically; if a person marks Done first, the Jira Automation verification we
 (`jira-transition`, shared-secret header `X-SignalGraph-Secret`) checks for the recovery signal and
 reopens the issue with an explanatory comment when it has not arrived. Communication tasks are the
 exception: SignalGraph cannot observe that a message was sent, so approving the task is the human
-attestation that clears it. The global page's **Connect & setup** tab walks through connecting
+attestation that clears it. The global page's **Settings** tab walks through connecting
 existing monitoring (Alertmanager/Grafana), IoT/screen hardware (forwarded signed events or the
 optional gateway), app/API events, and the Jira Automation verification rule. A standalone demo
 control page lives at `demo/smartad-simulator.html` (open the file in a browser to drive the SmartAd
@@ -262,7 +292,7 @@ screens-down/restore scenarios on a projector screen).
 
 ### Admin onboarding (customer path)
 
-Open **Apps → SignalGraph → Sources & mappings** as a Jira administrator. Create a source, copy its
+Open **Apps → SignalGraph → Integrations** as a Jira administrator. Create a source, copy its
 signing secret while it is shown (once), point the external sender at the displayed intake URL using
 the wire contract, then map each service to its environment, Jira project/issue type, owner, team and
 runbook. Use **Send signed test event** to validate end-to-end; the source row shows last-received
@@ -297,7 +327,7 @@ forge webtrigger create -f intake-grafana -e development -s <site>.atlassian.net
 
 ### Routing rules and follow-up tasks
 
-Open **Apps → SignalGraph → Routing rules** as a Jira administrator. Rules are JSON, stored in KVS,
+Open **Apps → SignalGraph → Automations** (Routing rules) as a Jira administrator. Rules are JSON, stored in KVS,
 and evaluated first enabled match by priority (then id):
 
 ```json
@@ -378,7 +408,7 @@ The gateway's `security_scan` is a basic configuration-hygiene check, **not** a 
 
 ## External gateway quick start
 
-See [`external/gateway/README.md`](external/gateway/README.md). A customer needs a registered SignalGraph source ID, active key ID and base64 HMAC secret in the Forge app (create it in **Sources & mappings**), plus the intake URL. The gateway persists events to a bounded spool before delivery, retries with backoff, dead-letters repeated failures, emits only state transitions plus a rate-limited heartbeat, and routes every target through an SSRF guard. Start with a non-production endpoint and conservative polling intervals. The gateway initiates outbound connections only and exposes no inbound port.
+See [`external/gateway/README.md`](external/gateway/README.md). A customer needs a registered SignalGraph source ID, active key ID and base64 HMAC secret in the Forge app (create it in **Integrations**), plus the intake URL. The gateway persists events to a bounded spool before delivery, retries with backoff, dead-letters repeated failures, emits only state transitions plus a rate-limited heartbeat, and routes every target through an SSRF guard. Start with a non-production endpoint and conservative polling intervals. The gateway initiates outbound connections only and exposes no inbound port.
 
 `npm run check`, `npm test` (config/SSRF/spool/state/backoff/delivery) and `npm run test:sign` pass locally. Docker Compose config, image build/start, and a local signed end-to-end delivery (including a restart retry with the same event ID) were validated on 2026-12-07, and delivery to the real deployed Forge intake was verified (`AQF-43`, 202).
 

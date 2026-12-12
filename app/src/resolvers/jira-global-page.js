@@ -5,7 +5,8 @@ import { simulate } from '../lib/simulator';
 import { ensureSmartAdDemo } from '../lib/smartAdDemo';
 import { ensureSmartAdRoutingRules, getRoutingConfig, saveRoutingConfigText } from '../lib/routingConfig';
 import { getProcessingHealth } from '../lib/reconcile';
-import { currentUserCanAdminister, requireAdmin } from '../lib/authz';
+import { currentUserCanAdminister, currentUserCanViewIssue, requireAdmin } from '../lib/authz';
+import { getOverview } from '../lib/overview';
 import {
   createSource,
   deleteMapping,
@@ -31,6 +32,11 @@ function actor(req) {
 resolver.define('getText', () => 'SignalGraph');
 resolver.define('runDiagnostics', async () => runAllProbes());
 resolver.define('getDashboard', async () => getDashboard());
+// Operations overview (KPIs, fleet, compact incident cards) with the same
+// per-issue visibility filtering as the project-page landing view.
+resolver.define('getOperationsOverview', async () =>
+  getOverview({ canView: (key) => currentUserCanViewIssue(key) })
+);
 resolver.define('simulateEvent', async (req) => simulate(payload(req).scenario || 'outage'));
 resolver.define('seedSmartAdDemo', async (req) => ensureSmartAdDemo(actor(req)));
 resolver.define('seedWaterDemo', async (req) => ensureSmartAdDemo(actor(req)));
