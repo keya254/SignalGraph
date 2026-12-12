@@ -28,7 +28,7 @@ const aqf3 = {
   correlation: { firstSeen: '2026-12-12T11:41:02Z', occurrenceCount: 1 },
   graph: {
     nodes: [
-      node('incident', 'Incident: AQF-90', { status: 'observed' }),
+      node('incident', 'Incident: SMAD-1', { status: 'observed' }),
       node('service', 'Service (affected): smartad-screen-01', {
         health: 'down',
         teamRef: 'Field Operations',
@@ -40,7 +40,7 @@ const aqf3 = {
     ],
   },
   tasks: [
-    { templateKey: 'restore-screen', summary: 'Restore screen display and player heartbeat', status: 'created', issueKey: 'AQF-91', role: 'Field Operations' },
+    { templateKey: 'restore-screen', summary: 'Restore screen display and player heartbeat', status: 'created', issueKey: 'SMAD-2', role: 'Field Operations' },
     { templateKey: 'prepare-advertiser-notice', summary: 'Prepare apology and make-good notice for affected advertisers', status: 'pending-approval', proposalId: 'prop-1', role: 'Marketing Communications', requiresApproval: true },
   ],
   demoScope: {
@@ -73,7 +73,7 @@ test('briefing explains the problem, affected chain, and owner from recorded fac
   assert.equal(b.owner.unmapped, false);
   // Raw account IDs are never presented as people.
   assert.deepEqual(b.owner.watchers, ['Max Taylor']);
-  assert.equal(b.inMotion[0].issueKey, 'AQF-91');
+  assert.equal(b.inMotion[0].issueKey, 'SMAD-2');
   assert.equal(b.needsDecision[0].proposalId, 'prop-1');
   assert.deepEqual(b.timeline.map((t) => t.label), ['First signal', 'Latest signal', 'SLA due']);
 });
@@ -131,18 +131,18 @@ test('assessed downstream services split into also-signalling, working, and no-s
   const b = deriveBriefing({
     ...aqf3,
     impactAssessments: [
-      { externalId: 'smartad-playout-scheduler', teamRef: 'Playout Scheduling', status: 'affected', health: 'degraded', signal: { incidentKey: 'AQF-92', summary: 'scheduler errors' } },
-      { externalId: 'smartad-screen-02', teamRef: 'Field Operations', status: 'working', health: 'healthy', signal: { incidentKey: 'AQF-93' } },
+      { externalId: 'smartad-playout-scheduler', teamRef: 'Playout Scheduling', status: 'affected', health: 'degraded', signal: { incidentKey: 'SMAD-3', summary: 'scheduler errors' } },
+      { externalId: 'smartad-screen-02', teamRef: 'Field Operations', status: 'working', health: 'healthy', signal: { incidentKey: 'SMAD-4' } },
       { externalId: 'smartad-campaign-app', teamRef: 'Platform Engineering', status: 'unknown', health: 'unknown', signal: null },
     ],
   });
   assert.deepEqual(b.affected.alsoSignalling.map((s) => s.label), ['smartad-playout-scheduler']);
-  assert.equal(b.affected.alsoSignalling[0].incidentKey, 'AQF-92');
+  assert.equal(b.affected.alsoSignalling[0].incidentKey, 'SMAD-3');
   assert.deepEqual(b.affected.working.map((s) => s.label), ['smartad-screen-02']);
   assert.deepEqual(b.affected.noSignal.map((s) => s.label), ['smartad-campaign-app']);
   assert.equal(b.affected.downstreamCount, 3);
   const step = b.startHere.find((s) => s.kind === 'also-signalling');
   assert.ok(step, 'also-signalling step present');
-  assert.match(step.title, /AQF-92/);
+  assert.match(step.title, /SMAD-3/);
   assert.equal(step.action.type, 'open-issue');
 });
