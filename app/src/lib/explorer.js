@@ -3,6 +3,7 @@ import { enrichWithGraph } from './teamworkGraph';
 import { deriveServiceHealth, latestObservation } from './nodeHealth.mjs';
 import { deriveDemoScope } from './demoScope.mjs';
 import { deriveBriefing } from './briefing.mjs';
+import { assessServices, summarizeImpact } from './impactAssessment.mjs';
 
 // Node palette by kind. Status (observed/configured/inferred/unknown) is conveyed
 // in the node label + data.meta, not by recolouring facts as causality.
@@ -13,6 +14,8 @@ const COLORS = {
   incident: { border: '#85B8FF', background: '#E9F2FF' },
   runbook: { border: '#7EE2B8', background: '#E6FCF3' },
   team: { border: '#B8ACF6', background: '#F3F0FF' },
+  working: { border: '#216E4E', background: '#E6FCF3' },
+  nosignal: { border: '#B3BAC5', background: '#F7F8F9' },
 };
 
 // Edge semantics: observed signal/flow vs configured mapping vs inferred impact.
@@ -278,50 +281,78 @@ export async function getIncidentContext(issueKey, options = {}) {
     );
   }
 
-  // Impact propagation is INFERRED from configured impactedServices, never observed.
-  // Layout is a 3-column snake so a long chain (e.g. the AquaFlow layers) fits
-  // the viewport at a readable zoom instead of one tall, tiny column.
+  // Downstream impact is assessed per service from that service's OWN fresh
+  // signal (its own incident), never assumed from the configured chain:
+  // affected = own open signal, working = own recovery signal, otherwise
+  // unknown (a configured dependency with no signal — not affected).
+  // Layout is a 3-column snake so a long chain fits at a readable zoom.
+  const allIncidents = await repo.listIncidents().catch(() => []);
+  const assessments = assessServices({
+    incident,
+    impactedAssets: impactedIds.map((externalId, i) => ({ externalId, ...(impactedAssets[i] || {}) })),
+    incidents: allIncidents,
+  });
+  for (const a of assessments) {
+    if (a.status === 'affected' && a.signal && a.signal.incidentKey) {
+      const ownEvidence = await repo.listEvidence(a.signal.incidentKey).catch(() => []);
+      const ownHealth = deriveServiceHealth(latestObservation(ownEvidence || []), Date.now());
+      a.health = ownHealth.health !== 'unknown' ? ownHealth.health : 'degraded';
+      a.observationSummary = ownHealth.observationSummary || a.signal.summary || null;
+    }
+  }
+  const impactSummary = summarizeImpact(assessments);
+
   let prev = 'service';
+  let prevAssessment = null;
   const IMPACT_COLUMNS = 3;
-  impacted.forEach((svc, i) => {
-    const externalId = typeof svc === 'string' ? svc : svc && svc.externalId;
+  assessments.forEach((a, i) => {
     const target = impactedAssets[i];
-    const team = target && target.teamRef;
+    const team = a.teamRef;
     const id = `impact-${i}`;
     const col = i % IMPACT_COLUMNS;
     const row = Math.floor(i / IMPACT_COLUMNS);
+    const prefix = a.status === 'affected' ? 'Affected' : a.status === 'working' ? 'Working' : 'No signal';
     nodes.push(
       graphNode({
         id,
-        label: `Potentially affected: ${externalId || svc}${team ? ` (${team})` : ''}`,
+        label: `${prefix}: ${a.externalId}${team ? ` (${team})` : ''}`,
         x: 340 + col * 300,
         y: 420 + row * 190,
-        kind: 'impacted',
-        status: 'inferred',
-        health: 'impacted',
-        freshness: (target && target.verifiedAt) || verifiedAt,
+        kind: a.status === 'affected' ? 'service' : a.status === 'working' ? 'working' : 'nosignal',
+        status: a.status === 'unknown' ? 'unknown' : 'observed',
+        health: a.health || 'unknown',
+        freshness: (a.signal && a.signal.at) || (target && target.verifiedAt) || verifiedAt,
+        observedStatus: null,
+        observationSummary: a.observationSummary || (a.signal && a.signal.summary) || null,
         teamRef: team,
-        runbookPageId: target && target.runbookPageId,
-        criticality: target && target.criticality,
-        demo: Boolean(target && target.demo),
-        provenance: 'SignalGraph impact mapping',
-        basis: `configured impactedServices — not observed${team ? `; team ${team}` : '; team unmapped'}`,
-        lastVerifiedAt: (target && target.verifiedAt) || verifiedAt,
+        runbookPageId: a.runbookPageId,
+        criticality: a.criticality,
+        demo: a.demo,
+        provenance: a.status === 'unknown' ? 'Configured dependency (no signal)' : 'Own incident signal',
+        basis: a.basis,
+        lastVerifiedAt: (a.signal && a.signal.at) || (target && target.verifiedAt) || verifiedAt,
       })
     );
+    const bothSignalling = a.status === 'affected' && (!prevAssessment || prevAssessment.status === 'affected');
     edges.push(
       graphEdge({
         id: `e-impact-${i}`,
         source: prev,
         target: id,
-        edgeType: 'inferred',
-        label: 'may impact',
-        provenance: 'SignalGraph impact mapping',
-        basis: 'configured impactedServices mapping; causality not observed',
-        lastVerifiedAt: (target && target.verifiedAt) || verifiedAt,
+        edgeType: bothSignalling ? 'observed' : 'configured',
+        label:
+          a.status === 'affected'
+            ? 'also signalling'
+            : a.status === 'working'
+              ? 'working — own signal'
+              : 'dependency only',
+        provenance: a.status === 'unknown' ? 'SignalGraph configured mapping' : 'Own incident signal',
+        basis: a.basis,
+        lastVerifiedAt: (a.signal && a.signal.at) || (target && target.verifiedAt) || verifiedAt,
       })
     );
     prev = id;
+    prevAssessment = a;
   });
 
   const enriched = await enrichWithGraph({ nodes, edges }, userAri);
@@ -339,7 +370,8 @@ export async function getIncidentContext(issueKey, options = {}) {
     tasks,
     demo: Boolean((asset && asset.demo) || (incident && incident.demo)),
     demoScope,
-    briefing: deriveBriefing({ incident, correlation, tasks, demoScope, graph: enriched.graph }),
+    briefing: deriveBriefing({ incident, correlation, tasks, demoScope, graph: enriched.graph, impactAssessments: assessments }),
+    impact: { assessments, summary: impactSummary },
     graph: enriched.graph,
     graphStatus: enriched.graphStatus,
   };

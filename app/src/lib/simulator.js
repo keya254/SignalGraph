@@ -77,7 +77,7 @@ const WATER_SPECS = {
     severity: 'medium',
     deduplicationKey: 'aquaflow:mobile-app:errors',
     summary: 'AquaFlow mobile app showing stale usage/readings',
-    evidence: { ...WATER_SCOPE, scenario: 'water-mobile-error', scenarioLabel: 'AquaFlow mobile app issue', failureLayer: 'mobile', affectedUsers: 640, health: 'degraded' },
+    evidence: { demo: true, company: 'AquaFlow', scenario: 'water-mobile-error', scenarioLabel: 'AquaFlow mobile app issue', failureLayer: 'mobile', affectedUsers: 640, health: 'degraded', note: 'Mobile app path only — meter ingestion and billing are not implicated by this signal.' },
   },
   'water-web-error': {
     assetId: 'aquaflow-web-portal',
@@ -85,7 +85,7 @@ const WATER_SPECS = {
     severity: 'medium',
     deduplicationKey: 'aquaflow:web-portal:errors',
     summary: 'AquaFlow web portal returning stale usage data',
-    evidence: { ...WATER_SCOPE, scenario: 'water-web-error', scenarioLabel: 'AquaFlow web portal issue', failureLayer: 'web', affectedUsers: 880, health: 'degraded' },
+    evidence: { demo: true, company: 'AquaFlow', scenario: 'water-web-error', scenarioLabel: 'AquaFlow web portal issue', failureLayer: 'web', affectedUsers: 880, health: 'degraded', note: 'Web portal path only — meter ingestion and billing are not implicated by this signal.' },
   },
   'water-payment-failures': {
     assetId: 'aquaflow-payment-processor',

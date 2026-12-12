@@ -182,10 +182,10 @@ function GraphInner({ nodes, edges, onNodeClick, showFit }) {
 function Legend() {
   return (
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-      <span style={chip('Observed', palette.brand)}>Observed signal</span>
-      <span style={chip('Configured', palette.accent)}>Configured mapping</span>
-      <span style={chip('Inferred', palette.warning)}>Inferred (not observed)</span>
-      <span style={chip('Unknown', palette.disabled)}>Unknown / no telemetry</span>
+      <span style={chip('Affected', palette.danger)}>🔴 Affected — own signal</span>
+      <span style={chip('Working', palette.success)}>🟢 Working — own signal</span>
+      <span style={chip('No signal', palette.disabled)}>⚪ No signal yet — unknown</span>
+      <span style={chip('Configured', palette.accent)}>Configured dependency</span>
     </div>
   );
 }
@@ -323,9 +323,6 @@ function Briefing({ briefing, demo, compact }) {
   const { problem, affected, owner, startHere } = briefing;
   const steps = compact ? startHere.slice(0, 3) : startHere;
   const direct = affected.direct || {};
-  const inferred = affected.inferred || [];
-  const chainShown = compact ? inferred.slice(0, 6) : inferred;
-  const chainExtra = inferred.length - chainShown.length;
 
   const scrollToTasks = () => {
     const el = document.getElementById('sg-tasks');
@@ -378,6 +375,9 @@ function Briefing({ briefing, demo, compact }) {
                 {step.action && step.action.type === 'approve-task' ? (
                   <span>{' '}<button style={{ ...button(true), padding: '2px 8px', fontSize: 12 }} onClick={scrollToTasks}>{step.action.label || 'Review below'}</button></span>
                 ) : null}
+                {step.action && step.action.type === 'open-issue' ? (
+                  <span>{' '}<button style={{ ...button(false), padding: '2px 8px', fontSize: 12 }} onClick={() => router.open({ target: 'issue', issueKey: step.action.issueKey })}>{step.action.label || `Open ${step.action.issueKey}`}</button></span>
+                ) : null}
               </li>
             ))}
           </ol>
@@ -407,26 +407,53 @@ function Briefing({ briefing, demo, compact }) {
             </div>
           </div>
           <div style={{ flex: 1, minWidth: 260 }}>
-            <h4 style={cardTitle}>May be affected next — inferred chain ({inferred.length})</h4>
-            {inferred.length ? (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, alignItems: 'center' }}>
-                {chainShown.map((n, i) => (
-                  <React.Fragment key={n.id}>
-                    {i > 0 ? <span aria-hidden style={{ color: palette.subtle }}>→</span> : null}
-                    <span title={n.teamRef || ''} style={{ background: '#FFFAE6', border: `1px solid ${palette.warning}55`, borderRadius: 8, padding: '4px 8px', lineHeight: 1.25 }}>
-                      <span style={{ display: 'block', fontSize: 12, fontWeight: 600 }}>{n.label}</span>
-                      {n.teamRef ? <span style={{ display: 'block', fontSize: 10, color: palette.subtle }}>{n.teamRef}</span> : null}
-                    </span>
-                  </React.Fragment>
-                ))}
-                {chainExtra > 0 ? <span style={chip(`+${chainExtra} more downstream`, palette.warning)}>{`+${chainExtra} more`}</span> : null}
+            <h4 style={cardTitle}>Downstream services ({affected.downstreamCount || 0}) — by their own signals</h4>
+            {affected.alsoSignalling && affected.alsoSignalling.length ? (
+              <div style={{ marginBottom: 8 }}>
+                <div style={{ fontSize: 12, fontWeight: 700, color: palette.danger }}>🔴 Also signalling ({affected.alsoSignalling.length})</div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 4 }}>
+                  {affected.alsoSignalling.map((s) => (
+                    <button
+                      key={s.label}
+                      title={s.summary || s.teamRef || ''}
+                      onClick={() => s.incidentKey && router.open({ target: 'issue', issueKey: s.incidentKey })}
+                      style={{ ...button(false), padding: '4px 8px', fontSize: 12, borderColor: palette.danger, color: palette.danger, textAlign: 'left' }}
+                    >
+                      <strong>{s.label}</strong>{s.incidentKey ? ` · ${s.incidentKey}` : ''}{s.teamRef ? <span style={{ display: 'block', fontSize: 10, color: palette.subtle }}>{s.teamRef}</span> : null}
+                    </button>
+                  ))}
+                </div>
               </div>
-            ) : (
+            ) : null}
+            {affected.working && affected.working.length ? (
+              <div style={{ marginBottom: 8 }}>
+                <div style={{ fontSize: 12, fontWeight: 700, color: palette.success }}>🟢 Working ({affected.working.length})</div>
+                <div style={{ fontSize: 12, color: palette.subtle, marginTop: 2 }}>
+                  {(compact ? affected.working.slice(0, 4) : affected.working).map((s) => s.label).join(', ')}
+                  {compact && affected.working.length > 4 ? ` …and ${affected.working.length - 4} more` : ''}
+                </div>
+              </div>
+            ) : null}
+            {affected.noSignal && affected.noSignal.length ? (
+              <div>
+                <div style={{ fontSize: 12, fontWeight: 700, color: palette.subtle }}>⚪ No signal yet ({affected.noSignal.length}) — unknown, dependency only</div>
+                <div style={{ fontSize: 12, color: palette.subtle, marginTop: 2 }}>
+                  {(compact ? affected.noSignal.slice(0, 4) : affected.noSignal.slice(0, 8)).map((s) => s.label).join(', ')}
+                  {affected.noSignal.length > (compact ? 4 : 8) ? ` …and ${affected.noSignal.length - (compact ? 4 : 8)} more` : ''}
+                  {' '}— not affected on current evidence; verify before declaring wider impact.
+                </div>
+              </div>
+            ) : null}
+            {!affected.downstreamCount ? (
               <div style={{ fontSize: 13, color: palette.subtle }}>No downstream services mapped for this asset.</div>
-            )}
-            <div style={{ fontSize: 11, color: palette.subtle, marginTop: 5 }}>Inferred from the configured mapping — not observed failing. Dashed in the graph below.</div>
+            ) : null}
+            {!affected.alsoSignalling?.length && !affected.working?.length && affected.noSignal?.length ? (
+              <div style={{ fontSize: 12, color: palette.text, marginTop: 4 }}>
+                Summary: <strong>1 service affected</strong> ({direct.label || 'this service'}). Everything downstream is unconfirmed — not down.
+              </div>
+            ) : null}
           </div>
-          {affected.scopeFacts && affected.scopeFacts.length ? (
+        {affected.scopeFacts && affected.scopeFacts.length ? (
             <div style={{ flex: '0 1 330px', minWidth: 220 }}>
               <ScopeTiles facts={affected.scopeFacts} note={affected.scopeNote} scenarioLabel={affected.scenarioLabel} demo={demo} />
             </div>
@@ -858,7 +885,7 @@ export default function App() {
           <div style={{ flex: 1, minWidth: 320, padding: '12px 16px 16px' }}>
             <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
               <strong style={{ fontSize: 14 }}>Impact graph</strong>
-              <span style={{ fontSize: 12, color: palette.subtle }}>Click a node for evidence &amp; freshness. Solid = observed/configured · dashed = inferred.</span>
+              <span style={{ fontSize: 12, color: palette.subtle }}>Click a node for evidence &amp; freshness. Colour = that service’s own signal (red affected · green working · grey no signal yet).</span>
               <span style={{ marginLeft: 'auto' }}>{graphStatusLine}</span>
             </div>
             <div style={{ background: palette.canvas, borderRadius: 10, padding: 12, marginTop: 8, border: `1px solid ${palette.border}` }}>

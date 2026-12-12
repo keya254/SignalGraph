@@ -31,6 +31,7 @@ export function deriveDemoScope(observations) {
     rejectedAccounts: toNumber(data.rejectedAccounts),
     delayedInvoices: toNumber(data.delayedInvoices),
     declinedPayments: toNumber(data.declinedPayments),
+    affectedUsers: toNumber(data.affectedUsers),
     settlementDelayMinutes: toNumber(data.settlementDelayMinutes),
     note: data.note || null,
     observedAt: latest.observedAt || latest.fetchedAt || null,

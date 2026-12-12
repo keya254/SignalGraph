@@ -53,9 +53,10 @@ test('briefing explains the problem, affected chain, and owner from recorded fac
   assert.equal(b.problem.health, 'down');
   assert.equal(b.problem.ageMinutes, 60);
   assert.equal(b.affected.direct.label, 'aquaflow-meter-cohort-7');
-  // Team-in-label suffix is stripped (teamRef carries it separately — no duplication).
-  assert.deepEqual(b.affected.inferred.map((n) => n.label), ['aquaflow-field-hardware', 'aquaflow-iot-gateway']);
-  assert.deepEqual(b.affected.inferred.map((n) => n.teamRef), ['Field Hardware', 'IoT Platform']);
+  // No impact assessment passed: downstream is neither claimed affected nor working.
+  assert.deepEqual(b.affected.alsoSignalling, []);
+  assert.deepEqual(b.affected.working, []);
+  assert.equal(b.affected.downstreamCount, 0);
   assert.deepEqual(b.affected.scopeFacts.map((f) => f.key), ['affectedMeters', 'affectedAccounts', 'billingExposure']);
   assert.equal(b.owner.name, 'Kevin Campbell');
   assert.equal(b.owner.unmapped, false);
@@ -69,10 +70,10 @@ test('briefing explains the problem, affected chain, and owner from recorded fac
 test('start-here orders owner, decision, runbook, then downstream verification', () => {
   const b = deriveBriefing(aqf3);
   // SLA remains in Details/timeline; the closing verification step always keeps the last slot.
-  assert.deepEqual(b.startHere.map((s) => s.kind), ['owner', 'approve', 'runbook', 'check-downstream', 'verify-recovery']);
+  assert.deepEqual(b.startHere.map((s) => s.kind), ['owner', 'approve', 'runbook', 'verify-downstream', 'verify-recovery']);
   assert.match(b.startHere[0].title, /Kevin Campbell/);
   assert.equal(b.startHere[1].action.type, 'approve-task');
-  assert.match(b.affected.inferred[0].label, /field-hardware/);
+  assert.match(b.startHere.find((s) => s.kind === 'verify-downstream')?.title || '', /Verify downstream/);
 });
 
 test('unmapped owner stays unmapped with an assign-owner first step (no guessed person)', () => {
@@ -110,6 +111,27 @@ test('missing incident data degrades to unknowns, never fabricated facts', () =>
   assert.equal(b.problem.health, 'unknown');
   assert.equal(b.problem.assetId, null);
   assert.equal(b.affected.direct.label, null);
-  assert.deepEqual(b.affected.inferred, []);
+  assert.deepEqual(b.affected.alsoSignalling, []);
+  assert.deepEqual(b.affected.noSignal, []);
   assert.equal(b.owner.unmapped, true);
+});
+
+test('assessed downstream services split into also-signalling, working, and no-signal', () => {
+  const b = deriveBriefing({
+    ...aqf3,
+    impactAssessments: [
+      { externalId: 'aquaflow-field-hardware', teamRef: 'Field Hardware', status: 'affected', health: 'degraded', signal: { incidentKey: 'AQF-11', summary: 'hardware degraded' } },
+      { externalId: 'aquaflow-iot-gateway', teamRef: 'IoT Connectivity', status: 'working', health: 'healthy', signal: { incidentKey: 'AQF-17' } },
+      { externalId: 'aquaflow-billing-run', teamRef: 'Billing Operations', status: 'unknown', health: 'unknown', signal: null },
+    ],
+  });
+  assert.deepEqual(b.affected.alsoSignalling.map((s) => s.label), ['aquaflow-field-hardware']);
+  assert.equal(b.affected.alsoSignalling[0].incidentKey, 'AQF-11');
+  assert.deepEqual(b.affected.working.map((s) => s.label), ['aquaflow-iot-gateway']);
+  assert.deepEqual(b.affected.noSignal.map((s) => s.label), ['aquaflow-billing-run']);
+  assert.equal(b.affected.downstreamCount, 3);
+  const step = b.startHere.find((s) => s.kind === 'also-signalling');
+  assert.ok(step, 'also-signalling step present');
+  assert.match(step.title, /AQF-11/);
+  assert.equal(step.action.type, 'open-issue');
 });

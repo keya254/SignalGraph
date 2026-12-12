@@ -50,11 +50,12 @@ function scopeFacts(scope) {
   add('rejectedAccounts', 'Accounts rejected', scope.rejectedAccounts);
   add('delayedInvoices', 'Invoices delayed', scope.delayedInvoices);
   add('declinedPayments', 'Declined payments', scope.declinedPayments);
+  add('affectedUsers', 'Users affected', scope.affectedUsers);
   add('settlementDelayMinutes', 'Settlement delay', scope.settlementDelayMinutes, 'm');
   return facts;
 }
 
-export function deriveBriefing({ incident, correlation, tasks, demoScope, graph, now = Date.now() } = {}) {
+export function deriveBriefing({ incident, correlation, tasks, demoScope, graph, impactAssessments, now = Date.now() } = {}) {
   const nodes = (graph && graph.nodes) || [];
   const serviceNode = nodes.find((n) => n.id === 'service') || null;
   const runbookNode = nodes.find((n) => n.id === 'runbook') || null;
@@ -145,13 +146,29 @@ export function deriveBriefing({ incident, correlation, tasks, demoScope, graph,
       action: { type: 'hint', label: 'Runbook evidence below' },
     });
   }
-  if (impactedNodes.length) {
-    const first = impactedNodes[0];
+  const alsoSignalling = (impactAssessments || []).filter((a) => a.status === 'affected');
+  const workingServices = (impactAssessments || []).filter((a) => a.status === 'working');
+  const noSignalServices = (impactAssessments || []).filter((a) => a.status === 'unknown');
+  if (alsoSignalling.length) {
+    const first = alsoSignalling[0];
     steps.push({
-      kind: 'check-downstream',
-      title: `Check the next link: ${nodeTitle(first) || 'downstream service'}`,
+      kind: 'also-signalling',
+      title: `Also signalling: ${first.externalId}${first.signal ? ` (${first.signal.incidentKey})` : ''}`,
       detail:
-        'Downstream services are inferred from the configured mapping, not observed failing. Verify them in chain order before escalating impact.',
+        alsoSignalling.length === 1
+          ? 'This downstream service has its own open signal — review it alongside the primary incident.'
+          : `${alsoSignalling.length} downstream services have their own open signals — review them alongside the primary incident.`,
+      action: first.signal && first.signal.incidentKey ? { type: 'open-issue', issueKey: first.signal.incidentKey, label: `Open ${first.signal.incidentKey}` } : null,
+    });
+  } else if (impactedNodes.length || (impactAssessments || []).length) {
+    steps.push({
+      kind: 'verify-downstream',
+      title: 'Verify downstream services',
+      detail: [
+        'No other service is signalling in this incident.',
+        workingServices.length ? `${workingServices.length} downstream reporting working (own recovery signal).` : null,
+        noSignalServices.length ? `${noSignalServices.length} have no signal yet (unknown) — confirm with those teams before declaring wider impact.` : null,
+      ].filter(Boolean).join(' '),
       action: null,
     });
   }
@@ -198,12 +215,23 @@ export function deriveBriefing({ incident, correlation, tasks, demoScope, graph,
         teamRef: clean(serviceMeta.teamRef),
         runbookPageId,
       },
-      inferred: impactedNodes.map((node) => ({
-        id: node.id,
-        label: nodeTitle(node),
-        teamRef: clean(node.data?.meta?.teamRef),
-        runbookPageId: node.data?.meta?.runbookPageId || null,
+      // Evidence-based downstream assessment: a service is listed under
+      // also-signalling/working only on its own fresh signal; configured
+      // dependencies without a signal are noSignal (unknown), never affected.
+      alsoSignalling: alsoSignalling.map((a) => ({
+        label: a.externalId,
+        teamRef: a.teamRef || null,
+        incidentKey: (a.signal && a.signal.incidentKey) || null,
+        health: a.health || 'degraded',
+        summary: (a.signal && a.signal.summary) || null,
       })),
+      working: workingServices.map((a) => ({
+        label: a.externalId,
+        teamRef: a.teamRef || null,
+        incidentKey: (a.signal && a.signal.incidentKey) || null,
+      })),
+      noSignal: noSignalServices.map((a) => ({ label: a.externalId, teamRef: a.teamRef || null })),
+      downstreamCount: (impactAssessments || []).length,
       scopeFacts: scopeFacts(demoScope),
       scopeNote: (demoScope && demoScope.note) || null,
       scenarioLabel: (demoScope && demoScope.scenarioLabel) || null,

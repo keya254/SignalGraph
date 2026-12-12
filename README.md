@@ -37,9 +37,10 @@ remediation.
 1. Open **Apps → SignalGraph** (Operations dashboard).
 2. Click **Send outage event** → an incident appears.
 3. Click **Send 5 duplicate observations** → the same incident's count rises (one incident, N counted).
-4. Open the incident in Jira → **SignalGraph Explorer**: context graph (affected service → incident →
-   configured owner/runbook, with inferred impact edges clearly labelled) and a per-edge
-   provenance/basis list view; runbook evidence from Confluence.
+4. Open the incident in Jira → **SignalGraph Explorer**: briefing first (what happened / what's
+   affected by each service's own signal / start-here steps), then the context graph (affected service
+   → incident → configured owner/runbook; downstream services coloured by their own signal — affected,
+   working, or no signal yet — with per-edge provenance/basis) and runbook evidence from Confluence.
 5. **Propose remediation** → **Approve** → a linked remediation issue is created.
 6. **Send recovery** → incident becomes `recovered` (a later stale "open" does not reopen it).
 
@@ -92,8 +93,9 @@ The gateway is not required to install or use the Jira app. Prefer connecting ex
 
 Both surfaces lead with a **briefing** (derived in `src/lib/briefing.mjs` from recorded facts only):
 *What happened* (headline signal, service health, first/latest signal, correlated observation count),
-*What's affected* (directly-affected service, the inferred downstream chain labelled as inferred — not
-observed — and quantified scope tiles), and *Start here* (numbered next steps: fix failed tasks, loop
+*What's affected* (the directly-affected service, then downstream services classified by their own
+fresh signals — also signalling / working / no signal yet — never assumed affected from the configured
+chain alone; quantified scope tiles are labelled as demo scope), and *Start here* (numbered next steps: fix failed tasks, loop
 in the configured owner/team or assign one in triage, decide approval-gated tasks, open the runbook,
 check the next downstream link, mind the SLA, confirm recovery). Owner names are display names only —
 raw account IDs are never shown — and follow-up tasks are cards with a clear approve/open action.
@@ -115,7 +117,7 @@ mappings, and inferred impact with provenance and last verification. Evidence an
 bounded and redacted; the resolver checks that the signed-in user can view the Jira issue before
 returning data.
 
-Live verification: app v6.10.0 deployed to the development environment; the explorer payload (including
+Live verification: app v6.11.0 deployed to the development environment; the explorer payload (including
 the derived briefing and snake-layout graph) was checked live for `AQF-3` via diagnostics, and provider
 web-trigger endpoints respond correctly. A browser pass of the new project-page navigation remains —
 note `AQF-3` telemetry from 2026-12-07 now correctly derives as `stale`; re-run the AquaFlow scenario
