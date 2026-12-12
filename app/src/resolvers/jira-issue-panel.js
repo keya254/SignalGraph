@@ -5,6 +5,7 @@ import { getProposal } from '../lib/repo';
 import * as repo from '../lib/repo';
 import api, { route } from '@forge/api';
 import { getBoard } from '../lib/board';
+import { getOverview } from '../lib/overview';
 import { decideVerification } from '../lib/verification.mjs';
 import { currentUserCanViewIssue } from '../lib/authz';
 
@@ -52,6 +53,17 @@ resolver.define('approveProposal', async (req) => {
   return approveProposal(proposalId, { actorAccountId });
 });
 
+
+// Pre-digested overview for the project-page landing view (no issue selected):
+// what happened, what's affected, what's been done and the remedy per active
+// incident. Task drag-management itself lives on Jira's native Board.
+resolver.define('getOverview', async (req) => {
+  const overview = await getOverview();
+  const visible = await Promise.all(
+    overview.active.map(async (inc) => ((await currentUserCanViewIssue(inc.key).catch(() => false)) ? inc : null))
+  );
+  return { ...overview, active: visible.filter(Boolean) };
+});
 
 // Simple board for the project-page landing view (no issue selected).
 resolver.define('getBoard', async (req) => {

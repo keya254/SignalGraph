@@ -22,6 +22,7 @@ function baseRecord(incident, template, label) {
     label,
     projectKey: template.projectKey || incident.projectKey || null,
     demo: Boolean(incident.demo),
+    recoveryOnly: template._recoveryOnly === true,
   };
 }
 
@@ -47,7 +48,10 @@ export async function distributeTasks(incident, route) {
   const baseTemplates = route && Array.isArray(route.tasks) ? route.tasks : [];
   const recoveryTemplates =
     incident && incident.state === 'recovered' && route && Array.isArray(route.tasksOnRecovery) ? route.tasksOnRecovery : [];
-  const templates = [...baseTemplates, ...recoveryTemplates].slice(0, MAX_TASK_TEMPLATES);
+  const templates = [
+    ...baseTemplates.map((template) => ({ ...template, _recoveryOnly: false })),
+    ...recoveryTemplates.map((template) => ({ ...template, _recoveryOnly: true })),
+  ].slice(0, MAX_TASK_TEMPLATES);
   const empty = { created: 0, existing: 0, pending: 0, failed: 0, skipped: 0 };
   if (!incident || !incident.key || templates.length === 0) return empty;
 

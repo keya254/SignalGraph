@@ -810,27 +810,19 @@ function TaskPlan({ tasks, onApprove }) {
 }
 
 
-const BOARD_COLUMNS = [
-  { id: 'todo', label: 'To Do', color: palette.subtle },
-  { id: 'inprogress', label: 'In Progress', color: palette.brand },
-  { id: 'done', label: 'Done', color: palette.success },
-];
-
-function BoardView({ notify }) {
-  const [board, setBoard] = useState(null);
+function OverviewView({ notify }) {
+  const [overview, setOverview] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [dragOver, setDragOver] = useState(null);
-  const [busyKey, setBusyKey] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
-    const res = await withTimeout(invoke('getBoard'), 25000, '__timeout__');
+    const res = await withTimeout(invoke('getOverview'), 25000, '__timeout__');
     setLoading(false);
     if (res === '__timeout__') {
-      notify('Board timed out loading — press Refresh.', 'error');
+      notify('Overview timed out loading — press Refresh.', 'error');
       return;
     }
-    setBoard(res);
+    setOverview(res);
   }, [notify]);
 
   const loadRef = useRef(load);
@@ -839,196 +831,145 @@ function BoardView({ notify }) {
     loadRef.current();
   }, []);
 
-  const openCard = (card) => {
-    if (card.kind === 'incident') {
-      const projectKey = String(card.issueKey).split('-')[0];
-      router
-        .navigate({ target: 'module', moduleKey: 'signalgraph-incident-page', projectKey, path: `/incident/${card.issueKey}` })
-        .catch((e) => notify(`Could not open ${card.issueKey}: ${e}`, 'error'));
-    } else if (card.issueKey) {
-      router.open({ target: 'issue', issueKey: card.issueKey }).catch((e) => notify(`Could not open ${card.issueKey}: ${e}`, 'error'));
-    }
+  const openIncident = (keyName) => {
+    const projectKey = String(keyName).split('-')[0];
+    router
+      .navigate({ target: 'module', moduleKey: 'signalgraph-incident-page', projectKey, path: `/incident/${keyName}` })
+      .catch((e) => notify(`Could not open ${keyName}: ${e}`, 'error'));
   };
 
-  const moveCard = async (card, targetCategory) => {
-    if (!card.issueKey || card.column === targetCategory || busyKey) return;
-    setBusyKey(card.issueKey);
-    try {
-      const res = await invoke('transitionIssueCard', { issueKey: card.issueKey, kind: card.kind, targetCategory });
-      if (res && res.ok) {
-        notify(`${card.issueKey} moved to ${res.statusName || targetCategory}.`, 'success');
-      } else if (res && res.refused) {
-        notify(`Cannot finish ${card.issueKey} yet: ${res.detail}`, 'error');
-      } else {
-        notify(`Could not move ${card.issueKey}: ${(res && res.error) || 'unknown error'}`, 'error');
-      }
-    } catch (e) {
-      notify(`Could not move ${card.issueKey}: ${e}`, 'error');
-    } finally {
-      setBusyKey(null);
-      await load();
-    }
-  };
-
-  const approveTask = async (item) => {
-    if (!item.proposalId || busyKey) return;
-    setBusyKey(item.proposalId);
-    try {
-      const r = await invoke('approveProposal', { proposalId: item.proposalId });
-      if (r.ok) {
-        notify(`Created ${r.taskIssueKey || r.remediationIssueKey} for “${item.title}”.`, 'success', r.taskIssueKey || r.remediationIssueKey);
-      } else {
-        notify(`Approve failed: ${r.error}`, 'error');
-      }
-    } catch (e) {
-      notify(`Approve failed: ${e}`, 'error');
-    } finally {
-      setBusyKey(null);
-      await load();
-    }
-  };
-
-  const summary = board && board.summary;
-  const active = (summary && summary.activeIncidents) || [];
-  const approvals = (board && board.awaitingApprovals) || [];
-
-  const moveButton = (card) => {
-    if (!card.issueKey) return null;
-    if (card.column === 'todo') return { label: 'Start →', target: 'inprogress', primary: true };
-    if (card.column === 'inprogress') return { label: 'Mark done ✓', target: 'done', primary: true };
-    return { label: 'Reopen', target: 'inprogress', primary: false };
-  };
+  const active = (overview && overview.active) || [];
+  const counts = (overview && overview.counts) || {};
 
   return (
     <div style={{ fontFamily: 'system-ui, sans-serif', color: palette.text, background: palette.sunken, minHeight: '100vh', padding: 20 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
-        <h1 style={{ fontSize: 20, margin: 0 }}>Tasks board</h1>
-        <span style={{ color: palette.subtle, fontSize: 13 }}>
-          {active.length
-            ? `${active.length} incident${active.length === 1 ? '' : 's'} need attention — drag cards or use the buttons.`
-            : 'All clear — nothing needs attention.'}
-        </span>
+        <h1 style={{ fontSize: 20, margin: 0 }}>SignalGraph overview</h1>
+        <span style={{ color: palette.subtle, fontSize: 13 }}>What happened · what’s affected · what’s been done · the remedy. Manage and drag tasks on Jira’s Board (project sidebar → Board).</span>
         <span style={{ marginLeft: 'auto' }}>
           <button style={button(false)} onClick={load} disabled={loading}>{loading ? 'Refreshing…' : '↻ Refresh'}</button>
         </span>
       </div>
 
-      {approvals.length ? (
-        <div style={{ ...card, marginTop: 14, borderColor: palette.warning }}>
-          <h4 style={cardTitle}>✋ Awaiting approval ({approvals.length}) — nothing is created in Jira until approved</h4>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {approvals.map((item) => (
-              <div key={item.proposalId || `${item.parentKey}-${item.templateKey}`} style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', fontSize: 13 }}>
-                <span
-                  aria-hidden
-                  style={{ width: 28, height: 28, borderRadius: '50%', background: palette.warning, color: '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, flex: '0 0 auto' }}
-                >
-                  {initials(item.assigneeDisplayName || '?')}
-                </span>
-                <span style={{ minWidth: 0, flex: 1 }}>
-                  <strong>{item.title}</strong>
-                  <span style={{ color: palette.subtle }}> · for {item.parentKey}{item.assigneeDisplayName ? ` · ${item.assigneeDisplayName}` : ' · unassigned'}</span>
-                </span>
-                <button
-                  style={{ ...button(true), padding: '5px 12px' }}
-                  disabled={!item.proposalId || busyKey === item.proposalId}
-                  onClick={() => approveTask(item)}
-                >
-                  {busyKey === item.proposalId ? 'Creating…' : 'Approve & create'}
-                </button>
-              </div>
-            ))}
+      {loading && !overview ? (
+        <div style={{ marginTop: 20, color: palette.subtle, fontSize: 13 }}>Loading overview…</div>
+      ) : overview ? (
+        <>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 14 }}>
+            <span style={chip(`${counts.activeIncidents || 0} active incident${counts.activeIncidents === 1 ? '' : 's'}`, palette.danger)}>{counts.activeIncidents || 0} active</span>
+            <span style={chip(`${counts.tasksCreated || 0} tasks created`, palette.brand)}>{counts.tasksCreated || 0} tasks created</span>
+            <span style={chip(`${counts.awaitingApproval || 0} awaiting approval`, palette.warning)}>{counts.awaitingApproval || 0} awaiting approval</span>
+            {counts.tasksFailed ? <span style={chip(`${counts.tasksFailed} failed`, palette.danger)}>{counts.tasksFailed} failed</span> : null}
           </div>
-        </div>
-      ) : null}
 
-      {loading && !board ? (
-        <div style={{ marginTop: 20, color: palette.subtle, fontSize: 13 }}>Loading board…</div>
-      ) : board ? (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 12, marginTop: 14, alignItems: 'start' }}>
-          {BOARD_COLUMNS.map((col) => (
-            <div
-              key={col.id}
-              onDragOver={(e) => { e.preventDefault(); setDragOver(col.id); }}
-              onDragLeave={() => setDragOver(null)}
-              onDrop={(e) => {
-                e.preventDefault();
-                setDragOver(null);
-                try {
-                  const card = JSON.parse(e.dataTransfer.getData('text/plain'));
-                  moveCard(card, col.id);
-                } catch {}
-              }}
-              style={{
-                background: dragOver === col.id ? '#E9F2FF' : palette.sunken,
-                border: `1px solid ${dragOver === col.id ? palette.brand : palette.border}`,
-                borderRadius: 10,
-                padding: 12,
-                minHeight: 160,
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 10 }}>
-                <strong style={{ color: col.color, fontSize: 15 }}>{col.label}</strong>
-                <span style={chip(String((board.columns[col.id] || []).length), col.color)}>{(board.columns[col.id] || []).length}</span>
-              </div>
-              {(board.columns[col.id] || []).map((card) => {
-                const move = moveButton(card);
+          {active.length === 0 ? (
+            <div style={{ ...card, marginTop: 14 }}>
+              <div style={{ fontSize: 15, fontWeight: 700, color: palette.success }}>✅ All clear — no active incidents.</div>
+              <div style={{ fontSize: 13, color: palette.subtle, marginTop: 4 }}>SignalGraph is monitoring in the background; new signals will appear here and on the Jira Board automatically.</div>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
+              {active.map((inc) => {
+                const owner = inc.owner || {};
+                const affected = inc.affected || {};
+                const ads = affected.adSchedule || [];
+                const created = (inc.tasks || []).filter((task) => task.status === 'created');
+                const pending = (inc.tasks || []).filter((task) => task.status === 'pending-approval');
+                const failed = (inc.tasks || []).filter((task) => task.status === 'failed');
                 return (
-                  <div
-                    key={`${card.kind}-${card.issueKey || card.parentKey}-${card.templateKey || ''}`}
-                    draggable={Boolean(card.issueKey)}
-                    onDragStart={(e) => e.dataTransfer.setData('text/plain', JSON.stringify(card))}
-                    style={{
-                      background: palette.canvas,
-                      border: `1px solid ${palette.border}`,
-                      borderLeft: `4px solid ${card.kind === 'incident' ? palette.danger : palette.brand}`,
-                      borderRadius: 8,
-                      padding: '10px 12px',
-                      marginBottom: 8,
-                      cursor: card.issueKey ? 'grab' : 'default',
-                    }}
-                  >
-                    <div style={{ fontSize: 14, fontWeight: 600, lineHeight: 1.35 }}>{card.title}</div>
-                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8, flexWrap: 'wrap' }}>
-                      <span
-                        aria-hidden
-                        style={{ width: 26, height: 26, borderRadius: '50%', background: card.assigneeDisplayName ? palette.brand : palette.sunken, color: card.assigneeDisplayName ? '#fff' : palette.subtle, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, fontWeight: 700, border: `1px solid ${palette.border}`, flex: '0 0 auto' }}
-                      >
-                        {initials(card.assigneeDisplayName || '?')}
-                      </span>
-                      <span style={{ fontSize: 13 }}>{card.assigneeDisplayName || card.teamRef || 'Unassigned'}</span>
-                      <span style={{ fontSize: 12, color: palette.subtle, marginLeft: 'auto' }}>
-                        {card.issueKey || card.parentKey}
-                        {card.kind === 'task' && card.parentKey ? ` · ${card.parentKey}` : ''}
+                  <div key={inc.key} style={{ ...card, borderLeft: `4px solid ${inc.state === 'recovered' ? palette.success : palette.danger}` }}>
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
+                      <strong style={{ fontSize: 16 }}>{inc.key}</strong>
+                      {inc.severity ? <span style={chip(inc.severity, palette.danger)}>{inc.severity}</span> : null}
+                      <span style={chip(inc.state || 'investigating', palette.brand)}>{inc.state || 'investigating'}</span>
+                      {inc.verificationReopens > 0 ? <span style={chip(`reopened ${inc.verificationReopens}×`, palette.danger)}>{inc.verificationReopens}× reopened</span> : null}
+                      <span style={{ marginLeft: 'auto' }}>
+                        <button style={button(true)} onClick={() => openIncident(inc.key)}>Open briefing &amp; graph</button>
                       </span>
                     </div>
-                    <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
-                      <button style={{ ...button(false), padding: '4px 10px', fontSize: 12 }} onClick={() => openCard(card)}>
-                        {card.kind === 'incident' ? 'Open briefing' : `Open ${card.issueKey}`}
-                      </button>
-                      {move ? (
-                        <button
-                          style={{ ...(move.primary ? button(true) : button(false)), padding: '4px 10px', fontSize: 12 }}
-                          disabled={busyKey === card.issueKey}
-                          onClick={() => moveCard(card, move.target)}
-                        >
-                          {busyKey === card.issueKey ? 'Moving…' : move.label}
-                        </button>
-                      ) : null}
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: 14, marginTop: 10 }}>
+                      <div>
+                        <h4 style={cardTitle}>What happened</h4>
+                        <div style={{ fontSize: 14, fontWeight: 600, lineHeight: 1.4 }}>{inc.headline}</div>
+                        <div style={{ fontSize: 12, color: palette.subtle, marginTop: 6 }}>
+                          {owner.name ? `Owner: ${owner.name}` : owner.teamRef ? `Team: ${owner.teamRef}` : 'Owner: unassigned'}
+                          {owner.group ? ` · ${owner.group}` : ''}
+                          {inc.problem && inc.problem.health ? ` · health: ${inc.problem.health}` : ''}
+                        </div>
+                      </div>
+
+                      <div>
+                        <h4 style={cardTitle}>What’s affected</h4>
+                        {ads.length ? (
+                          ads.map((ad, i) => (
+                            <div key={i} style={{ fontSize: 13, padding: '2px 0' }}>
+                              📺 <strong>{ad.campaign}</strong> ({ad.client}) — {ad.playsBookedToday} plays booked
+                            </div>
+                          ))
+                        ) : affected.alsoSignalling && affected.alsoSignalling.length ? (
+                          affected.alsoSignalling.map((s, i) => (
+                            <div key={i} style={{ fontSize: 13, padding: '2px 0' }}>🔴 Also signalling: <strong>{s.label}</strong> ({s.incidentKey})</div>
+                          ))
+                        ) : (
+                          <div style={{ fontSize: 13, color: palette.subtle }}>
+                            {(affected.noSignal || []).length
+                              ? `${(affected.noSignal || []).length} downstream service(s) with no signal yet (unknown — not affected).`
+                              : 'No quantified downstream impact in this signal.'}
+                          </div>
+                        )}
+                        {affected.working && affected.working.length ? (
+                          <div style={{ fontSize: 12, color: palette.success, marginTop: 4 }}>🟢 Working: {affected.working.map((s) => s.label).join(', ')}</div>
+                        ) : null}
+                      </div>
+
+                      <div>
+                        <h4 style={cardTitle}>What’s been done</h4>
+                        {created.length ? (
+                          created.map((task, i) => (
+                            <div key={i} style={{ fontSize: 13, padding: '2px 0' }}>
+                              ✓ {task.title} {task.issueKey ? `(${task.issueKey})` : ''} — {task.assigneeDisplayName || task.role || 'unassigned'}
+                            </div>
+                          ))
+                        ) : (
+                          <div style={{ fontSize: 13, color: palette.subtle }}>No tasks created yet.</div>
+                        )}
+                        {pending.length ? (
+                          <div style={{ fontSize: 13, color: palette.warning, marginTop: 4 }}>✋ Awaiting approval: {pending.map((t) => t.title).join('; ')}</div>
+                        ) : null}
+                        {failed.length ? (
+                          <div style={{ fontSize: 13, color: palette.danger, marginTop: 4 }}>Failed: {failed.map((t) => t.title).join('; ')}</div>
+                        ) : null}
+                      </div>
+
+                      <div>
+                        <h4 style={cardTitle}>Remedy / next steps</h4>
+                        {(inc.nextSteps || []).map((step, i) => (
+                          <div key={i} style={{ fontSize: 13, padding: '2px 0' }}>{i + 1}. {step.title}</div>
+                        ))}
+                        <div style={{ fontSize: 12, color: palette.subtle, marginTop: 6 }}>
+                          Manage the work on Jira’s Board (drag tasks To Do → In Progress → Done). Technical fixes clear when monitoring confirms recovery; comms clear when approved as sent.
+                        </div>
+                      </div>
                     </div>
                   </div>
                 );
               })}
-              {(board.columns[col.id] || []).length === 0 ? (
-                <div style={{ fontSize: 12, color: palette.subtle }}>Nothing here.</div>
-              ) : null}
             </div>
-          ))}
-        </div>
+          )}
+
+          {overview.recovered && overview.recovered.length ? (
+            <div style={{ ...card, marginTop: 14 }}>
+              <h4 style={cardTitle}>Recently recovered</h4>
+              {overview.recovered.map((inc) => (
+                <div key={inc.key} style={{ fontSize: 13, padding: '3px 0' }}>
+                  <strong>{inc.key}</strong> <span style={{ color: palette.subtle }}>{inc.assetId} — {inc.summary}</span>
+                </div>
+              ))}
+            </div>
+          ) : null}
+        </>
       ) : null}
-      <div style={{ fontSize: 12, color: palette.subtle, marginTop: 12 }}>
-        Tip: the Jira tabs above (Summary, List, …) are Jira’s own project views. This SignalGraph tab is the simple monitoring board — incidents land here when signals arrive and clear only when monitoring confirms recovery.
-      </div>
     </div>
   );
 }
@@ -1072,7 +1013,7 @@ export default function App() {
 
       if (!key) {
         if (!isPanel) {
-          setMode('board');
+          setMode('overview');
           return;
         }
         setError('No SignalGraph issue selected. Open an incident and choose “Open full incident”.');
@@ -1129,7 +1070,7 @@ export default function App() {
   if (error) {
     return <div style={{ padding: 16, color: palette.danger, fontFamily: 'system-ui' }}>{error}</div>;
   }
-  if (mode === 'board') {
+  if (mode === 'overview') {
     return (
       <div style={{ fontFamily: 'system-ui, sans-serif', color: palette.text }}>
         {banner ? (
@@ -1137,7 +1078,7 @@ export default function App() {
             <ActionBanner banner={banner} onDismiss={() => setBanner(null)} />
           </div>
         ) : null}
-        <BoardView notify={notify} />
+        <OverviewView notify={notify} />
       </div>
     );
   }

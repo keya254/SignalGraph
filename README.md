@@ -34,7 +34,10 @@ remediation.
 
 ## Golden demo
 
-1. Open **Apps → SignalGraph** (Operations dashboard).
+1. Open **Apps → SignalGraph** (Operations dashboard), or the **SignalGraph tab** on the SMAD project —
+   it opens a pre-digested overview (what happened, what's affected, what's been done, the remedy per
+   active incident). Task drag-management itself lives on Jira's native **Board** for the project
+   (SMAD project → Board; Jira provisions the default To Do / In Progress / Done board on first visit).
 2. Click **Send outage event** → an incident appears.
 3. Click **Send 5 duplicate observations** → the same incident's count rises (one incident, N counted).
 4. Open the incident in Jira → **SignalGraph Explorer**: briefing first (what happened / what's

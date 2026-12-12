@@ -6,6 +6,7 @@ import { simulate } from './lib/simulator';
 import { run as agentRun } from './agents/context';
 import { getGraphConfig, setGraphConfig } from './lib/teamworkGraph';
 import { getBoard } from './lib/board';
+import { getOverview } from './lib/overview';
 import { createSource, rotateSource } from './lib/sources';
 import { DEMO_PROJECT_KEY, DEMO_RUNBOOK_PAGE_ID } from './lib/demoConfig.mjs';
 
@@ -104,6 +105,9 @@ export async function trigger(event) {
     }
     if (qp.simulate && qp.simulate[0]) {
       actionResult = await simulate(qp.simulate[0]);
+    }
+    if (qp.overview && qp.overview[0]) {
+      actionResult = await getOverview();
     }
     if (qp.board && qp.board[0]) {
       actionResult = await getBoard();

@@ -97,7 +97,12 @@ export function deriveBriefing({ incident, correlation, tasks, demoScope, graph,
 
   const taskList = tasks || [];
   const failedTasks = taskList.filter((t) => t.status === 'failed');
-  const pendingTasks = taskList.filter((t) => t.status === 'pending-approval');
+  // Recovery-only tasks from a previous episode must not resurface while down again.
+  const isStaleRecoveryTask = (task) =>
+    task.status === 'pending-approval' &&
+    (task.recoveryOnly === true || task.templateKey === 'advertiser-all-clear') &&
+    (!incident || incident.state !== 'recovered');
+  const pendingTasks = taskList.filter((t) => t.status === 'pending-approval' && !isStaleRecoveryTask(t));
   const createdTasks = taskList.filter((t) => t.status === 'created');
 
   const steps = [];
