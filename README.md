@@ -122,7 +122,7 @@ mappings, and inferred impact with provenance and last verification. Evidence an
 bounded and redacted; the resolver checks that the signed-in user can view the Jira issue before
 returning data.
 
-Live verification: app v6.22.0 deployed to the development environment; the explorer payload (including
+Live verification: app v6.23.0 deployed to the development environment; the explorer payload (including
 the derived briefing, evidence-based impact assessment and snake-layout graph) was checked live for the
 SmartAd screen incidents via diagnostics, and provider web-trigger endpoints respond correctly. A
 browser pass of the new project-page navigation remains.

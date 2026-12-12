@@ -148,6 +148,11 @@ export async function getIncidentContext(issueKey, options = {}) {
     })
   );
 
+  const demoScope = deriveDemoScope(
+    (evidence || [])
+      .filter((item) => item && item.data)
+      .map((item) => ({ data: item.data, observedAt: item.observedAt || item.fetchedAt || null }))
+  );
   const observation = latestObservation(evidence);
   const derived = deriveServiceHealth(observation, Date.now());
   const observations = (evidence || [])
@@ -355,11 +360,52 @@ export async function getIncidentContext(issueKey, options = {}) {
     prevAssessment = a;
   });
 
+  // Ads scheduled on the affected service (e.g. a dark screen): each booked ad
+  // is an affected item with its own node, sourced from the monitor evidence
+  // for TODAY's schedule on THIS service only.
+  const adSchedule = (demoScope && demoScope.adSchedule) || [];
+  if (adSchedule.length) {
+    const adBaseY = impacted.length ? 420 + Math.ceil(impacted.length / 3) * 190 : 420;
+    adSchedule.forEach((ad, i) => {
+      const id = `ad-${i}`;
+      const col = i % 3;
+      const row = Math.floor(i / 3);
+      nodes.push(
+        graphNode({
+          id,
+          label: `Ad not playing: ${ad.campaign || 'Campaign'}${ad.client ? ` (${ad.client})` : ''}`,
+          x: 340 + col * 300,
+          y: adBaseY + row * 190,
+          kind: 'impacted',
+          status: 'observed',
+          health: 'down',
+          freshness: demoScope.observedAt || observedAt,
+          observationSummary: `${ad.playsBookedToday ?? '?'} plays booked today, ${demoScope.playsConfirmedToday ?? 0} confirmed`,
+          demo: demoScope.demo,
+          provenance: 'Monitor schedule + proof-of-play',
+          basis: `Booked for today on this screen; proof-of-play confirmed ${demoScope.playsConfirmedToday ?? 0} plays${ad.window ? ` (window ${ad.window})` : ''}`,
+          lastVerifiedAt: demoScope.observedAt || observedAt,
+        })
+      );
+      edges.push(
+        graphEdge({
+          id: `e-ad-${i}`,
+          source: 'service',
+          target: id,
+          edgeType: 'observed',
+          label: 'not playing',
+          provenance: 'Monitor schedule + proof-of-play',
+          basis: `Ad scheduled on ${incident.assetId} today; confirmed plays ${demoScope.playsConfirmedToday ?? 0}`,
+          lastVerifiedAt: demoScope.observedAt || observedAt,
+        })
+      );
+    });
+  }
+
   const enriched = await enrichWithGraph({ nodes, edges }, userAri);
   const tasks = (await repo.listTasks(issueKey).catch(() => []) || []).sort((a, b) =>
     String(a.templateKey).localeCompare(String(b.templateKey))
   );
-  const demoScope = deriveDemoScope(observations);
   // Remediation proposals for this issue (newest first), so a pending proposal
   // survives a page refresh instead of the Approve button silently disabling.
   // Approval-gated follow-up task proposals are excluded — those ride on tasks.

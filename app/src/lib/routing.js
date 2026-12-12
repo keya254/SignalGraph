@@ -69,15 +69,43 @@ function descriptionAdf(event, triage, asset, resolved) {
     `Severity: ${event.severity || 'unspecified'}`,
     triage ? 'Ownership: UNMAPPED — routed to triage (no owner guessed).' : 'Ownership: mapped asset/rule.',
   ];
+  const evidence = (event && event.evidence) || {};
+  if (Array.isArray(evidence.adSchedule) && evidence.adSchedule.length) {
+    lines.push('');
+    lines.push(`Ads scheduled on this service today (${evidence.playsConfirmedToday ?? 0} confirmed played):`);
+    for (const ad of evidence.adSchedule.slice(0, 8)) {
+      lines.push(`- ${ad.campaign || 'Campaign'} (${ad.client || 'unknown client'}): ${ad.playsBookedToday ?? '?'} plays booked${ad.valueKES != null ? `, KES ${Number(ad.valueKES).toLocaleString()} booked value` : ''}${ad.window ? `, window ${ad.window}` : ''}`);
+    }
+    lines.push('Notify these advertisers (see follow-up tasks).');
+  }
+  if (evidence.pendingApplications != null) {
+    lines.push(`Campaign applications waiting review: ${evidence.pendingApplications}${evidence.oldestApplicationMinutes != null ? ` (oldest waiting ${evidence.oldestApplicationMinutes} minutes)` : ''}`);
+  }
   if (asset && asset.teamRef) lines.push(`Team: ${asset.teamRef}`);
   if (asset && asset.criticality) lines.push(`Criticality: ${asset.criticality}`);
   if (resolved && resolved.ruleId) lines.push(`Routing rule: ${resolved.ruleId} (${resolved.rationale})`);
   if (resolved && resolved.slaMinutes) lines.push(`Response SLA: ${resolved.slaMinutes} minutes`);
   if (event.summary) lines.push(`Summary: ${event.summary}`);
+  const appId = 'cfc29081-e319-4da1-9121-0c2ea0db69bf';
+  const projectKey = (resolved && resolved.projectKey) || (asset && asset.projectKey) || '';
+  // Relative to the site origin (description renders on the same site): the
+  // full-page SignalGraph workspace for this incident. Issue panels sit at the
+  // bottom of the issue view, so this link at the top is the reliable path in.
+  const workspacePath = projectKey ? `/jira/software/projects/${projectKey}/apps/${appId}/incident/INCIDENT_KEY` : null;
   return {
     type: 'doc',
     version: 1,
     content: [
+      {
+        type: 'paragraph',
+        content: [
+          { type: 'text', text: 'SignalGraph briefing (what happened · affected ads/clients · start-here steps): ', marks: [{ type: 'strong' }] },
+          ...(workspacePath
+            ? [{ type: 'text', text: 'Open the full SignalGraph incident workspace', marks: [{ type: 'link', attrs: { href: workspacePath } }] }]
+            : [{ type: 'text', text: 'open the SignalGraph tab at the top of this project' }]),
+          { type: 'text', text: ' — or scroll to the SignalGraph Explorer panel on this issue.' },
+        ],
+      },
       {
         type: 'paragraph',
         content: [{ type: 'text', text: lines.join('\n') }],
@@ -102,6 +130,20 @@ async function createIncidentIssue({ projectKey, issueTypeId, summary, descripti
   });
   const json = await readJson(res);
   if (!res.ok) throw new Error(`jira_create_failed:${res.status}:${JSON.stringify(json).slice(0, 200)}`);
+  // The workspace link in the description needs the real issue key, which only
+  // exists after creation — patch it in (best-effort, never fails the incident).
+  try {
+    const patched = JSON.parse(JSON.stringify(description).replaceAll('INCIDENT_KEY', json.key));
+    if (JSON.stringify(patched) !== JSON.stringify(description)) {
+      await api.asApp().requestJira(route`/rest/api/3/issue/${json.key}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fields: { description: patched } }),
+      });
+    }
+  } catch (e) {
+    console.error('[routing] description_patch_failed', String(e));
+  }
   return json.key;
 }
 

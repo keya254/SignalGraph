@@ -1083,7 +1083,6 @@ export default function App() {
           <div style={{ marginTop: 12 }}>
             <Briefing briefing={data.briefing} demo={data.demo} compact />
           </div>
-          <Section title="Incident summary"><IncidentSummary data={data} /></Section>
           <Section title="Context graph (provenance per node)">
             {graphStatusLine}
             {toolbar}
@@ -1093,6 +1092,7 @@ export default function App() {
               <GraphCanvas nodes={nodes} edges={edges} height={320} onNodeClick={setSelected} showFit={false} />
             )}
           </Section>
+          <Section title="Incident summary"><IncidentSummary data={data} /></Section>
           <Section title="Evidence"><EvidenceList evidence={evidence} observations={observations} /></Section>
           <div id="sg-tasks" style={{ scrollMarginTop: 12 }}>
             <Section title="Follow-up tasks">
