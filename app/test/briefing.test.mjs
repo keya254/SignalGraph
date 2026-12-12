@@ -53,10 +53,9 @@ test('briefing explains the problem, affected chain, and owner from recorded fac
   assert.equal(b.problem.health, 'down');
   assert.equal(b.problem.ageMinutes, 60);
   assert.equal(b.affected.direct.label, 'aquaflow-meter-cohort-7');
-  assert.deepEqual(b.affected.inferred.map((n) => n.label), [
-    'aquaflow-field-hardware (Field Hardware)',
-    'aquaflow-iot-gateway (IoT Platform)',
-  ]);
+  // Team-in-label suffix is stripped (teamRef carries it separately — no duplication).
+  assert.deepEqual(b.affected.inferred.map((n) => n.label), ['aquaflow-field-hardware', 'aquaflow-iot-gateway']);
+  assert.deepEqual(b.affected.inferred.map((n) => n.teamRef), ['Field Hardware', 'IoT Platform']);
   assert.deepEqual(b.affected.scopeFacts.map((f) => f.key), ['affectedMeters', 'affectedAccounts', 'billingExposure']);
   assert.equal(b.owner.name, 'Kevin Campbell');
   assert.equal(b.owner.unmapped, false);

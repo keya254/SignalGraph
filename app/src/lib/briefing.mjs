@@ -10,11 +10,22 @@ const clean = (value) => (typeof value === 'string' && value.trim() ? value.trim
 function nodeTitle(node) {
   if (!node) return null;
   const firstLine = String(node.data?.label || '').split('\n')[0].trim();
-  return firstLine
-    .replace(/^Service \(affected\):\s*/, '')
-    .replace(/^Potentially affected:\s*/, '')
-    .replace(/^Incident:\s*/, '') || null;
+  return (
+    firstLine
+      .replace(/^Service \(affected\):\s*/, '')
+      .replace(/^Potentially affected:\s*/, '')
+      .replace(/^Incident:\s*/, '')
+      // Impacted labels embed the team as "(Field Hardware)"; the briefing
+      // carries teamRef separately, so drop the suffix instead of repeating it.
+      .replace(/\s*\([^)]*\)\s*$/, '') || null
+  );
 }
+
+const fmtSlaDue = (iso) => {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return `${d.toISOString().slice(0, 10)} ${d.toISOString().slice(11, 16)} UTC`;
+};
 
 function scopeFacts(scope) {
   if (!scope) return [];
@@ -105,13 +116,10 @@ export function deriveBriefing({ incident, correlation, tasks, demoScope, graph,
     steps.push({
       kind: 'owner',
       title: ownerName ? `Start with ${ownerName}` : `Start with ${teamRef || assigneeGroup}`,
-      detail: [
-        teamRef ? `Owning team: ${teamRef}.` : null,
-        assigneeGroup ? `Assigned from group ${assigneeGroup} (round-robin).` : null,
-        incident && incident.skills && incident.skills.length ? `Relevant skills: ${incident.skills.join(', ')}.` : null,
-      ]
-        .filter(Boolean)
-        .join(' ') || 'The configured owner/team is on this incident.',
+      detail:
+        clean(incident && incident.assignmentRationale) ||
+        (assigneeGroup ? `Assigned from group ${assigneeGroup} (round-robin) — loop them in first.` : null) ||
+        'The configured owner/team is on this incident.',
       action: null,
     });
   }
@@ -151,7 +159,7 @@ export function deriveBriefing({ incident, correlation, tasks, demoScope, graph,
     steps.push({
       kind: 'sla',
       title: 'Mind the SLA clock',
-      detail: `Response is due by ${incident.slaDueAt}${incident.slaMinutes != null ? ` (${incident.slaMinutes} minutes from first signal)` : ''}.`,
+      detail: `Response is due by ${fmtSlaDue(incident.slaDueAt)}${incident.slaMinutes != null ? ` (${incident.slaMinutes}-minute target)` : ''}.`,
       action: null,
     });
   }

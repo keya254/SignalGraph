@@ -115,7 +115,7 @@ mappings, and inferred impact with provenance and last verification. Evidence an
 bounded and redacted; the resolver checks that the signed-in user can view the Jira issue before
 returning data.
 
-Live verification: app v6.8.0 deployed to the development environment; the explorer payload (including
+Live verification: app v6.10.0 deployed to the development environment; the explorer payload (including
 the derived briefing and snake-layout graph) was checked live for `AQF-3` via diagnostics, and provider
 web-trigger endpoints respond correctly. A browser pass of the new project-page navigation remains —
 note `AQF-3` telemetry from 2026-12-07 now correctly derives as `stale`; re-run the AquaFlow scenario
