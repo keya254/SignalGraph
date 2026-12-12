@@ -92,6 +92,15 @@ const initials = (name) =>
 // Display name only — never surface a raw account ID as if it were a person.
 const personName = (incident) => (incident && incident.assigneeDisplayName) || null;
 
+// Bridge calls can occasionally never settle in embedded contexts; never let
+// startup hang forever on a blank/loading panel.
+function withTimeout(promise, ms, fallback) {
+  return Promise.race([
+    Promise.resolve(promise).catch(() => fallback),
+    new Promise((resolve) => setTimeout(() => resolve(fallback), ms)),
+  ]);
+}
+
 function extractIssueKey(context, history) {
   const candidates = [
     history && history.location && history.location.pathname,
@@ -801,28 +810,30 @@ export default function App() {
   const [showList, setShowList] = useState(false);
   const [search, setSearch] = useState('');
   const [proposal, setProposal] = useState(null);
+  const [loadingStage, setLoadingStage] = useState('starting');
   const [banner, setBanner] = useState(null);
   const notify = (text, kind = 'info', issueKey) => setBanner({ text, kind, issueKey: issueKey || null });
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      let context = null;
-      let history = null;
-      try {
-        context = await view.getContext();
-      } catch {
-        context = null;
-      }
-      try {
-        history = await view.createHistory();
-      } catch {
-        history = null;
-      }
+      setLoadingStage('connecting to Jira…');
+      const context = await withTimeout(view.getContext(), 4000, null);
       if (cancelled) return;
 
       const panelKey = context && context.extension && context.extension.issue && context.extension.issue.key;
       const isPanel = Boolean(panelKey);
+
+      // createHistory is only needed to read the route on the full-page
+      // workspace. In the issue panel it is unnecessary and can hang, which
+      // previously left the panel stuck on "Loading SignalGraph..." forever.
+      let history = null;
+      if (!isPanel) {
+        setLoadingStage('reading the incident route…');
+        history = await withTimeout(view.createHistory(), 3000, null);
+        if (cancelled) return;
+      }
+
       const key = panelKey || extractIssueKey(context, history);
       setMode(isPanel ? 'panel' : 'workspace');
       setIssueKey(key);
@@ -831,11 +842,21 @@ export default function App() {
         setError('No SignalGraph issue selected. Open an incident and choose “Open full incident”.');
         return;
       }
+      setLoadingStage(`loading ${key} context…`);
       try {
-        const result = await invoke('getIncidentContext', { issueKey: key });
-        if (!cancelled) setData(result);
+        const result = await withTimeout(
+          invoke('getIncidentContext', { issueKey: key }),
+          25000,
+          '__timeout__'
+        );
+        if (cancelled) return;
+        if (result === '__timeout__') {
+          setError(`Timed out after 25s loading ${key}. The app backend may be busy — please retry.`);
+          return;
+        }
+        setData(result);
       } catch (e) {
-        if (!cancelled) setError(String(e));
+        if (!cancelled) setError(`Failed to load ${key}: ${String(e)}`);
       }
     })();
     return () => {
@@ -863,7 +884,11 @@ export default function App() {
   const edges = useMemo(() => (data && data.graph && data.graph.edges) || [], [data]);
 
   if (mode === 'detecting') {
-    return <div style={{ padding: 16, color: palette.subtle, fontFamily: 'system-ui' }}>Loading SignalGraph...</div>;
+    return (
+      <div style={{ padding: 16, color: palette.subtle, fontFamily: 'system-ui', fontSize: 13 }}>
+        Loading SignalGraph… ({loadingStage})
+      </div>
+    );
   }
   if (error) {
     return <div style={{ padding: 16, color: palette.danger, fontFamily: 'system-ui' }}>{error}</div>;
