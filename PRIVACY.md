@@ -1,3 +1,8 @@
+---
+layout: default
+title: SignalGraph Privacy Policy
+---
+
 # SignalGraph — Privacy Policy (DRAFT — owner review required)
 
 > **Owner action required before Marketplace submission:** replace every `[OWNER: ...]`

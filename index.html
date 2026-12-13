@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SignalGraph — From signal to context. From context to action.</title>
+<style>
+  :root {
+    --bg:#0b1220; --panel:#121c30; --line:#243355; --text:#e8eefc; --muted:#93a4c7;
+    --blue:#4da3ff; --brand:#1868db; --green:#3ddc97; --amber:#ffc357; --red:#ff6b5e;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior:smooth; scroll-snap-type:y proximity; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: radial-gradient(1200px 620px at 50% -10%, #16263f 0%, var(--bg) 60%); color: var(--text); }
+  .wrap { max-width:none; margin:0; padding:0; }
+  .slide { min-height:94vh; display:flex; flex-direction:column; justify-content:center; padding:44px 5vw; scroll-snap-align:start; position:relative; overflow:hidden; isolation:isolate; }
+  .slide-bg { position:absolute; inset:-20% 0; background-size:cover; background-position:center; z-index:0; will-change:transform; }
+  .slide::after { content:""; position:absolute; inset:0; z-index:0; background:linear-gradient(180deg, rgba(5,10,22,.58), rgba(5,10,22,.40) 45%, rgba(5,10,22,.66)); pointer-events:none; }
+  .slide > *:not(.slide-bg) { position:relative; z-index:1; }
+  .kicker { font-size:12px; font-weight:800; letter-spacing:.2em; color:var(--blue); text-transform:uppercase; margin:0 0 16px; }
+  h1 { font-size:64px; line-height:1.04; margin:0 0 18px; letter-spacing:-.015em; }
+  h1 .accent { color:var(--blue); }
+  h2 { font-size:40px; line-height:1.1; margin:0 0 14px; letter-spacing:-.01em; }
+  .sub { font-size:19px; line-height:1.5; color:#c6d4f2; margin:0; max-width:640px; }
+  .caption { font-size:14px; color:var(--muted); margin-top:14px; }
+  .caption strong { color:var(--text); }
+  img.shot { width:100%; height:auto; display:block; border-radius:16px; border:1px solid var(--line); box-shadow:0 24px 60px rgba(0,0,0,.5); }
+  .frame { position:relative; }
+  .chips { position:absolute; left:16px; bottom:16px; display:flex; gap:8px; flex-wrap:wrap; }
+  .chip { background:rgba(5,10,22,.82); border:1px solid var(--line); color:var(--text); border-radius:999px; padding:6px 14px; font-size:13px; font-weight:700; backdrop-filter: blur(4px); }
+  .chip b { color:var(--red); } .chip b.g { color:var(--green); }
+
+  /* funnel */
+  .funnel { display:grid; grid-template-columns: 1fr auto 1fr; gap:22px; align-items:center; margin-top:30px; }
+  @media (max-width:820px){ .funnel{ grid-template-columns:1fr; } .funnel .arrow{ transform:rotate(90deg); justify-self:center; } }
+  .alerts { display:flex; flex-wrap:wrap; gap:8px; }
+  .alert { background:#3a1410; border:1px solid var(--red); color:#ffb3ab; border-radius:8px; padding:7px 11px; font-size:12px; font-weight:700; }
+  .alert:nth-child(3n){ background:#12283f; border-color:var(--blue); color:#bcd7ff; }
+  .alert:nth-child(4n){ background:#3a2c10; border-color:var(--amber); color:#ffe1a3; }
+  .arrow { font-size:44px; color:var(--blue); font-weight:800; line-height:1; }
+  .incident-card { background:linear-gradient(135deg,#0d2b1f,#0e1626); border:1px solid var(--green); border-radius:16px; padding:26px; text-align:center; }
+  .incident-card .big { font-size:34px; font-weight:800; }
+  .incident-card .small { color:var(--muted); font-size:14px; margin-top:6px; line-height:1.5; }
+
+  /* steps */
+  .steps { display:grid; grid-template-columns:repeat(5,1fr); gap:0; margin-top:44px; position:relative; }
+  @media (max-width:860px){ .steps{ grid-template-columns:1fr; gap:18px; } .steps::before{ display:none; } }
+  .steps::before { content:""; position:absolute; top:27px; left:10%; right:10%; height:3px; background:linear-gradient(90deg,var(--blue),var(--green)); border-radius:2px; }
+  .step { text-align:center; padding:0 10px; position:relative; }
+  .step .num { width:54px; height:54px; margin:0 auto 14px; border-radius:50%; background:var(--panel); border:2px solid var(--blue); display:flex; align-items:center; justify-content:center; font-size:19px; font-weight:800; position:relative; z-index:1; }
+  .step:last-child .num { border-color:var(--green); background:#0d2b1f; }
+  .step strong { display:block; font-size:16px; margin-bottom:6px; }
+  .step span { font-size:13px; color:var(--muted); line-height:1.45; display:block; }
+
+  /* bar chart */
+  .chart { margin-top:30px; display:flex; flex-direction:column; gap:12px; }
+  .bar-row { display:grid; grid-template-columns: 210px 1fr 92px; gap:14px; align-items:center; font-size:14px; }
+  @media (max-width:640px){ .bar-row{ grid-template-columns:130px 1fr 70px; } }
+  .bar-row .name { color:#c6d4f2; font-weight:600; }
+  .bar-row .name small { display:block; color:var(--muted); font-weight:400; font-size:12px; }
+  .track { height:22px; background:#16233c; border-radius:6px; overflow:hidden; }
+  .fill { height:100%; border-radius:6px; background:linear-gradient(90deg,var(--brand),var(--blue)); }
+  .fill.hot { background:linear-gradient(90deg,#b03a5b,#ff6b5e); }
+  .bar-row .val { font-weight:800; text-align:right; }
+  .stat-chips { display:flex; gap:12px; flex-wrap:wrap; margin-top:26px; }
+  .stat-chip { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px 18px; }
+  .stat-chip strong { display:block; font-size:22px; }
+  .stat-chip span { font-size:12px; color:var(--muted); }
+
+  /* table */
+  table.compare { width:100%; border-collapse:collapse; margin-top:28px; font-size:16px; }
+  table.compare th, table.compare td { padding:14px 18px; text-align:left; border-bottom:1px solid var(--line); }
+  table.compare thead th { font-size:13px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); }
+  table.compare td:first-child { color:var(--muted); font-weight:700; width:26%; }
+  table.compare td.bad { color:#ffb3ab; }
+  table.compare td.good { color:#a9f5d2; font-weight:700; }
+  table.compare tbody tr:last-child td { border-bottom:none; }
+
+  /* closing */
+  .closing { text-align:center; align-items:center; }
+  .closing .tagline { font-size:46px; font-weight:800; line-height:1.15; max-width:820px; margin:18px auto 30px; }
+  .presenter { display:flex; align-items:center; gap:16px; background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:18px 26px; }
+  .avatar { width:60px; height:60px; border-radius:50%; background:var(--brand); color:#fff; display:flex; align-items:center; justify-content:center; font-size:22px; font-weight:800; flex:0 0 auto; }
+  .presenter .who { text-align:left; }
+  .presenter .who strong { font-size:20px; display:block; }
+  .presenter .who span { color:var(--muted); font-size:14px; }
+  .presenter .links { margin-left:auto; display:flex; gap:18px; flex-wrap:wrap; font-size:15px; }
+  .presenter a { color:var(--blue); text-decoration:none; }
+  .presenter a:hover { text-decoration:underline; }
+  .scroll-hint { margin-top:44px; color:var(--muted); font-size:13px; letter-spacing:.14em; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- 1 · TITLE -->
+  <section class="slide" id="s1">
+    <div class="slide-bg" style="background-image:url(listing/slide-bg/slide1.jpg)" aria-hidden="true"></div>
+    <div style="display:flex;align-items:center;gap:16px;margin-bottom:34px">
+      <img src="listing/icon-512.png" alt="SignalGraph icon" style="width:72px;height:72px;border-radius:16px" />
+      <div>
+        <div style="font-size:26px;font-weight:800">SignalGraph</div>
+        <div style="color:var(--muted);font-size:14px">Jira Cloud App</div>
+      </div>
+    </div>
+    <p class="kicker">From signal to context. From context to action.</p>
+    <h1>Something broke.<br /><span class="accent">Now what?</span></h1>
+    <p class="sub">SignalGraph turns monitoring alerts into one accountable Jira incident.</p>
+    <div style="display:flex;flex-wrap:wrap;gap:9px;align-items:center;margin-top:20px" aria-label="Incident lifecycle">
+      <span class="chip">Incident happens</span><span style="color:var(--blue);font-weight:800" aria-hidden="true">→</span>
+      <span class="chip">Auto-created in Jira</span><span style="color:var(--blue);font-weight:800" aria-hidden="true">→</span>
+      <span class="chip">Auto-assigned team</span><span style="color:var(--blue);font-weight:800" aria-hidden="true">→</span>
+      <span class="chip">Recovery monitored</span><span style="color:var(--blue);font-weight:800" aria-hidden="true">→</span>
+      <span class="chip">Marked resolved</span>
+    </div>
+    <div class="scroll-hint">SCROLL ↓</div>
+  </section>
+
+  <!-- 2 · THE PROBLEM -->
+  <section class="slide" id="s2">
+    <div class="slide-bg" style="background-image:url(listing/slide-bg/slide2.jpg)" aria-hidden="true"></div>
+    <p class="kicker">The problem today</p>
+    <h2>30 alerts. One outage.<br />Thirty tickets.</h2>
+    <div class="funnel">
+      <div class="alerts" aria-label="Repeated alerts">
+        <span class="alert">timeout ×7</span><span class="alert">HTTP 500 ×6</span><span class="alert">heartbeat missing ×9</span>
+        <span class="alert">CPU high ×3</span><span class="alert">queue growing ×4</span><span class="alert">retry failed ×5</span>
+        <span class="alert">timeout ×2</span><span class="alert">HTTP 503 ×4</span><span class="alert">disk latency ×3</span>
+      </div>
+      <div class="arrow" aria-hidden="true">→</div>
+      <div class="incident-card">
+        <div class="big">1 incident</div>
+        <div class="small">1 owner · 1 team<br />exact customer impact<br />verified recovery</div>
+      </div>
+    </div>
+    <p class="caption"><strong>SignalGraph correlates first</strong> — duplicates never become duplicates.</p>
+  </section>
+
+  <!-- 3 · HOW IT WORKS -->
+  <section class="slide" id="s3">
+    <div class="slide-bg" style="background-image:url(listing/slide-bg/slide3.jpg)" aria-hidden="true"></div>
+    <p class="kicker">How it works</p>
+    <h2>Signal in. <span style="color:var(--blue)">Accountable action</span> out.</h2>
+    <div class="steps">
+      <div class="step"><div class="num">1</div><strong>Signal</strong><span>Data from your existing monitoring tools</span></div>
+      <div class="step"><div class="num">2</div><strong>Auto-create</strong><span>Incident + guided tasks created in Jira</span></div>
+      <div class="step"><div class="num">3</div><strong>Auto-assign</strong><span>Right team &amp; owner, by your rules</span></div>
+      <div class="step"><div class="num">4</div><strong>Understand &amp; resolve</strong><span>Context, evidence &amp; runbook — know the fix</span></div>
+      <div class="step"><div class="num">5</div><strong>Monitor → resolved</strong><span>Recovery verified, then marked resolved</span></div>
+    </div>
+    <p class="caption" style="text-align:center;font-weight:700;font-size:15px">Works across companies and industries — <strong>media screens, software, APIs, IoT hardware, payments</strong> and more. Ingestion runs <strong>as events arrive, 24/7</strong> — no click needed.</p>
+  </section>
+
+  <!-- 5 · IMPACT CHART -->
+  <section class="slide" id="s5">
+    <div class="slide-bg" style="background-image:url(listing/slide-bg/slide5.jpg)" aria-hidden="true"></div>
+    <p class="kicker">Business impact, quantified</p>
+    <h2>Exactly which ads stopped — and what they're worth.</h2>
+    <div class="chart" aria-label="Booked plays today per campaign on the two down screens">
+      <div class="bar-row"><span class="name">Test Drive Weekend<small>Savanna Motors · Mombasa Rd</small></span><span class="track"><span class="fill hot" style="display:block;width:100%"></span></span><span class="val">120 plays</span></div>
+      <div class="bar-row"><span class="name">Savings Week<small>Zuri Bank · Kimathi St</small></span><span class="track"><span class="fill hot" style="display:block;width:80%"></span></span><span class="val">96 plays</span></div>
+      <div class="bar-row"><span class="name">Home Refresh Sale<small>Moko Furniture · Mombasa Rd</small></span><span class="track"><span class="fill" style="display:block;width:67%"></span></span><span class="val">80 plays</span></div>
+      <div class="bar-row"><span class="name">5G Everywhere<small>Orbit Telecom · Mombasa Rd</small></span><span class="track"><span class="fill" style="display:block;width:60%"></span></span><span class="val">72 plays</span></div>
+      <div class="bar-row"><span class="name">First Sip Morning<small>Nairobi Coffee Co. · Kimathi St</small></span><span class="track"><span class="fill" style="display:block;width:53%"></span></span><span class="val">64 plays</span></div>
+      <div class="bar-row"><span class="name">Cover the Journey<small>Twiga Insurance · Kimathi St</small></span><span class="track"><span class="fill" style="display:block;width:40%"></span></span><span class="val">48 plays</span></div>
+    </div>
+    <div class="stat-chips">
+      <div class="stat-chip"><strong>480</strong><span>plays paused today</span></div>
+      <div class="stat-chip"><strong>KES 713,000</strong><span>booked value affected</span></div>
+      <div class="stat-chip"><strong>6</strong><span>advertisers to notify</span></div>
+      <div class="stat-chip"><strong>Hours saved</strong><span>manual correlation &amp; ticket-writing → done in seconds*</span></div>
+      <div class="stat-chip"><strong>Fast response</strong><span>incident, owner &amp; guided tasks the moment the alert lands</span></div>
+      <div class="stat-chip"><strong>Customers kept</strong><span>proactive, accurate notices + make-good identified</span></div>
+      <div class="stat-chip"><strong>Auto-resolved</strong><span>closed only when monitoring proves recovery</span></div>
+    </div>
+    <div style="margin-top:18px;border:1px solid var(--line);border-radius:12px;padding:14px 18px;background:rgba(18,28,48,.72);font-size:14px;text-align:center">
+      <strong style="color:var(--blue);letter-spacing:.1em;font-size:12px">IMPACTS CREATED · DEMO TENANT SNAPSHOT</strong>
+      <div style="margin-top:8px"><strong>18</strong> incidents handled · <strong>51</strong> duplicate observations suppressed · <strong>18</strong> recoveries verified &amp; auto-closed · <strong>2</strong> premature “Done” marks caught</div>
+    </div>
+    <p class="caption">Demo scenario figures from today's schedule for the down screens only. *Illustrative workflow timing, not measured production savings. Tenant snapshot grows as the demo runs.</p>
+  </section>
+
+  <!-- 6 · COMPARISON TABLE -->
+  <section class="slide" id="s6">
+    <div class="slide-bg" style="background-image:url(listing/slide-bg/slide6.jpg)" aria-hidden="true"></div>
+    <p class="kicker">Why teams switch</p>
+    <h2>Alerts alone vs <span style="color:var(--blue)">SignalGraph</span></h2>
+    <table class="compare">
+      <thead><tr><th></th><th>Raised alerts</th><th>SignalGraph</th></tr></thead>
+      <tbody>
+        <tr><td>Tickets</td><td class="bad">30 duplicates</td><td class="good">1 incident per problem</td></tr>
+        <tr><td>Ownership</td><td class="bad">Who's on it?</td><td class="good">Auto-assigned owner + team</td></tr>
+        <tr><td>Context</td><td class="bad">Raw alert text only</td><td class="good">Evidence, runbook &amp; impact included</td></tr>
+        <tr><td>Solving</td><td class="bad">Figure it out yourself</td><td class="good">Broken into guided steps — what to check first</td></tr>
+        <tr><td>Customer comms</td><td class="bad">Manual scramble</td><td class="good">Autogenerated from real site data — you approve &amp; send</td></tr>
+        <tr><td>Closure</td><td class="bad">Manual “Done”</td><td class="good">Verified auto-close</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- SCREENSHOTS -->
+  <section class="slide">
+    <p class="kicker">See it in action</p>
+    <h2>The control room, the app, the follow-through.</h2>
+    <div class="frame" style="margin-top:22px">
+      <img class="shot" src="listing/screenshots/demo-billboard-wall.png" alt="SignalGraph demo billboard wall: 20 screens playing with live counters" />
+      <div class="chips"><span class="chip">Billboard wall · 20 screens</span><span class="chip">Live counters</span></div>
+    </div>
+    <p class="caption">Demo control room: simulate failures and resolves across screens, apps and schedulers.</p>
+    <div class="frame" style="margin-top:20px">
+      <img class="shot" src="listing/screenshots/demo-pc-and-comms.png" alt="Campaign app on a PC mock beside generated customer communication drafts and sorted live incidents" />
+      <div class="chips"><span class="chip">Campaign app + review queue</span><span class="chip">Customer drafts, editable</span></div>
+    </div>
+    <p class="caption">From alert to advertiser notice — drafts generated from real site data, sent only after your edit and approval.</p>
+  </section>
+
+  <!-- INSTALL -->
+  <section class="slide">
+    <p class="kicker">Getting started</p>
+    <h2>Live in an afternoon.</h2>
+    <div class="pillars" style="margin-top:26px">
+      <div class="pillar"><div class="n">STEP 1</div><h3>Install from Marketplace</h3><p>One click in Jira Cloud. No servers, no agents to deploy — SignalGraph runs on Atlassian Forge inside your tenant.</p></div>
+      <div class="pillar"><div class="n">STEP 2</div><h3>Connect your tools</h3><p>Copy-ready snippets in-app for Alertmanager, Grafana and signed APIs — plus an optional Docker gateway for private networks.</p></div>
+      <div class="pillar"><div class="n">STEP 3</div><h3>Map &amp; test</h3><p>Map each service to its project, owner, team and runbook (bulk import supported), then send a signed test event.</p></div>
+    </div>
+    <div class="stat-chips">
+      <div class="stat-chip"><strong>3</strong><span>steps to first incident</span></div>
+      <div class="stat-chip"><strong>0</strong><span>servers to run</span></div>
+      <div class="stat-chip"><strong>24/7</strong><span>event-driven processing</span></div>
+    </div>
+    <p class="caption">Docs: <a href="PRIVACY.html" style="color:var(--blue)">Privacy</a> · <a href="EULA.html" style="color:var(--blue)">Terms</a> · <a href="SUPPORT.html" style="color:var(--blue)">Support</a> · <a href="https://github.com/keya254/SignalGraph/blob/main/README.md" style="color:var(--blue)">README</a></p>
+  </section>
+  <!-- 8 · CLOSING -->
+  <section class="slide closing">
+    <div class="slide-bg" style="background-image:url(listing/slide-bg/slide8.jpg)" aria-hidden="true"></div>
+    <p class="kicker">SignalGraph</p>
+    <div class="tagline">From signal to context.<br />From context to <span style="color:var(--blue)">action</span>.</div>
+    <div class="presenter">
+      <div class="avatar" aria-hidden="true">BK</div>
+      <div class="who">
+        <strong>Brian Keya</strong>
+        <span>Builder of SignalGraph</span>
+      </div>
+      <div class="links">
+        <a href="mailto:brianosiemokeya@gmail.com">brianosiemokeya@gmail.com</a>
+        <a href="https://www.briankeya.tech" target="_blank" rel="noopener">www.briankeya.tech ↗</a>
+      </div>
+    </div>
+  </section>
+
+</div>
+<script>
+  // Gentle parallax: each slide background drifts slower than its content.
+  // Disabled for reduced-motion users; backgrounds are inset -14% so the
+  // ±offset never exposes an edge.
+  (function () {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var layers = Array.prototype.slice.call(document.querySelectorAll('.slide-bg'));
+    if (!layers.length) return;
+    var ticking = false;
+    function update() {
+      ticking = false;
+      var vh = window.innerHeight;
+      layers.forEach(function (bg) {
+        var r = bg.parentElement.getBoundingClientRect();
+        if (r.bottom < -100 || r.top > vh + 100) return;
+        var maxShift = Math.max(0, r.height * 0.20 - 12);
+        var raw = (r.top + r.height / 2 - vh / 2) * -0.28;
+        var offset = Math.max(-maxShift, Math.min(maxShift, raw));
+        bg.style.transform = 'translate3d(0,' + offset.toFixed(1) + 'px,0)';
+      });
+    }
+    function request() { if (!ticking) { ticking = true; requestAnimationFrame(update); } }
+    window.addEventListener('scroll', request, { passive: true });
+    window.addEventListener('resize', request);
+    update();
+  })();
+</script>
+</body>
+</html>

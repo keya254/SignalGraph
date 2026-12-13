@@ -1,0 +1,7 @@
+title: SignalGraph
+description: From signal to context. From context to action. — Monitoring alerts become one accountable Jira incident, with owners, impact and verified recovery.
+theme: minima
+exclude:
+  - app/
+  - external/
+  - demo/smartad-simulator.html

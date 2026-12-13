@@ -1,3 +1,8 @@
+---
+layout: default
+title: SignalGraph Terms (EULA)
+---
+
 # SignalGraph — End User License Agreement (DRAFT — owner review required)
 
 > **Owner action required before Marketplace submission:** replace `[OWNER: ...]` placeholders,

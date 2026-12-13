@@ -1,3 +1,8 @@
+---
+layout: default
+title: SignalGraph Support
+---
+
 # SignalGraph — Support
 
 > **Owner action required before submission:** replace `[OWNER: ...]` placeholders with your

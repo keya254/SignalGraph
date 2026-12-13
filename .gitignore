@@ -33,3 +33,7 @@ external/gateway/node_modules/
 external/gateway/.env
 external/gateway/config/monitors.json
 external/gateway/data/
+
+# local-only demo control page (contains the dev diagnostics webtrigger URL;
+# rotated 2026-12-13 before making the repo public — keep it untracked)
+demo/smartad-simulator.html
