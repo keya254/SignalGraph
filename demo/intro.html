@@ -105,7 +105,14 @@
     </div>
     <p class="kicker">From signal to context. From context to action.</p>
     <h1>Something broke.<br /><span class="accent">Now what?</span></h1>
-    <p class="sub">SignalGraph turns monitoring alerts into one accountable Jira incident — with owners, customer impact, guided tasks, and verified recovery.</p>
+    <p class="sub">SignalGraph turns monitoring alerts into one accountable Jira incident.</p>
+    <div style="display:flex;flex-wrap:wrap;gap:9px;align-items:center;margin-top:20px" aria-label="Incident lifecycle">
+      <span class="chip">Incident happens</span><span style="color:var(--blue);font-weight:800" aria-hidden="true">→</span>
+      <span class="chip">Auto-created in Jira</span><span style="color:var(--blue);font-weight:800" aria-hidden="true">→</span>
+      <span class="chip">Auto-assigned team</span><span style="color:var(--blue);font-weight:800" aria-hidden="true">→</span>
+      <span class="chip">Recovery monitored</span><span style="color:var(--blue);font-weight:800" aria-hidden="true">→</span>
+      <span class="chip">Marked resolved</span>
+    </div>
     <div class="scroll-hint">SCROLL ↓</div>
   </section>
 
@@ -135,13 +142,13 @@
     <p class="kicker">How it works</p>
     <h2>Signal in. <span style="color:var(--blue)">Accountable action</span> out.</h2>
     <div class="steps">
-      <div class="step"><div class="num">1</div><strong>Signal</strong><span>Grafana · Prometheus · APIs · IoT — authenticated</span></div>
-      <div class="step"><div class="num">2</div><strong>Correlate</strong><span>Duplicates suppressed, episodes detected</span></div>
-      <div class="step"><div class="num">3</div><strong>Incident</strong><span>Owner, impact &amp; evidence in Jira</span></div>
-      <div class="step"><div class="num">4</div><strong>Approve</strong><span>Guided tasks; customer actions need a human</span></div>
-      <div class="step"><div class="num">5</div><strong>Recovered</strong><span>Monitoring proves it — then it auto-closes</span></div>
+      <div class="step"><div class="num">1</div><strong>Signal</strong><span>Data from your existing monitoring tools</span></div>
+      <div class="step"><div class="num">2</div><strong>Auto-create</strong><span>Incident + guided tasks created in Jira</span></div>
+      <div class="step"><div class="num">3</div><strong>Auto-assign</strong><span>Right team &amp; owner, by your rules</span></div>
+      <div class="step"><div class="num">4</div><strong>Understand &amp; resolve</strong><span>Context, evidence &amp; runbook — know the fix</span></div>
+      <div class="step"><div class="num">5</div><strong>Monitor → resolved</strong><span>Recovery verified, then marked resolved</span></div>
     </div>
-    <p class="caption">No process runs only when you click — ingestion and processing happen <strong>as events arrive</strong>, 24/7.</p>
+    <p class="caption">Works across companies and industries — <strong>media screens, software, APIs, IoT hardware, payments</strong> and more. Ingestion runs <strong>as events arrive, 24/7</strong> — no click needed.</p>
   </section>
 
   <!-- 4 · BILLBOARD WALL -->
@@ -149,6 +156,7 @@
     <div class="slide-bg" style="background-image:url(../listing/slide-bg/slide4.jpg)" aria-hidden="true"></div>
     <p class="kicker">Live demo · Nairobi</p>
     <h2>20 screens. Two go dark.</h2>
+    <p class="caption" style="margin-top:0">Example workflow — <strong>a media company based in Nairobi</strong> running digital screens. The same flow applies to any asset.</p>
     <div class="frame" style="margin-top:20px">
       <img class="shot" src="../listing/screenshots/demo-billboard-wall.png" alt="Billboard wall of 20 SmartAd screens playing, with simulator controls" />
       <div class="chips"><span class="chip"><b>2</b> screens offline</span><span class="chip"><b class="g">18</b> still playing</span><span class="chip">480 plays identified</span></div>
@@ -172,8 +180,11 @@
       <div class="stat-chip"><strong>480</strong><span>plays paused today</span></div>
       <div class="stat-chip"><strong>KES 713,000</strong><span>booked value affected</span></div>
       <div class="stat-chip"><strong>6</strong><span>advertisers to notify</span></div>
+      <div class="stat-chip"><strong>Seconds</strong><span>incident + owners + drafts, not hours of manual correlation*</span></div>
+      <div class="stat-chip"><strong>Quick action</strong><span>guided tasks with exactly what to check</span></div>
+      <div class="stat-chip"><strong>Auto-resolved</strong><span>closed only when monitoring proves recovery</span></div>
     </div>
-    <p class="caption">Demo scenario figures from today's schedule for the down screens only.</p>
+    <p class="caption">Demo scenario figures from today's schedule for the down screens only. *Illustrative workflow timing, not measured production savings.</p>
   </section>
 
   <!-- 6 · COMPARISON TABLE -->
