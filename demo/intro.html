@@ -7,126 +7,210 @@
 <style>
   :root {
     --bg:#0b1220; --panel:#121c30; --line:#243355; --text:#e8eefc; --muted:#93a4c7;
-    --blue:#4da3ff; --brand:#1868db; --green:#3ddc97; --amber:#ffc357; --red:#ff6b5e; --purple:#a78bfa;
+    --blue:#4da3ff; --brand:#1868db; --green:#3ddc97; --amber:#ffc357; --red:#ff6b5e;
   }
   * { box-sizing: border-box; }
-  html { scroll-behavior:smooth; }
+  html { scroll-behavior:smooth; scroll-snap-type:y proximity; }
   body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: radial-gradient(1200px 620px at 50% -10%, #16263f 0%, var(--bg) 60%); color: var(--text); }
-  .wrap { max-width:1180px; margin:0 auto; padding:0 28px 56px; }
-  header { display:flex; align-items:center; gap:12px; padding:20px 0 8px; }
-  .logo { width:44px; height:44px; flex:0 0 auto; }
-  .brand-name { font-size:21px; font-weight:800; letter-spacing:.01em; }
-  .brand-tag { font-size:12px; color:var(--muted); }
-  header .head-cta { margin-left:auto; display:flex; gap:8px; flex-wrap:wrap; }
-  a.btn { display:inline-block; padding:10px 18px; border-radius:9px; border:1px solid var(--line); background:var(--panel); color:var(--text); text-decoration:none; font-size:14px; font-weight:600; transition: transform .08s ease, border-color .15s; }
-  a.btn:hover { border-color: var(--blue); }
-  a.btn:active { transform: translateY(2px) scale(.98); }
-  a.btn.primary { background: var(--brand); border-color: var(--brand); color:#fff; font-size:15px; padding:13px 22px; }
-  a.btn.primary:hover { background:#2f7de1; }
-
-  .hero { padding:34px 0 8px; display:grid; grid-template-columns: 1.15fr .85fr; gap:36px; align-items:center; }
-  @media (max-width: 880px) { .hero { grid-template-columns:1fr; } }
-  .eyebrow { font-size:12px; font-weight:800; letter-spacing:.18em; color:var(--blue); text-transform:uppercase; margin:0 0 14px; }
-  h1 { font-size:44px; line-height:1.08; margin:0 0 16px; letter-spacing:-.01em; }
+  .wrap { max-width:1220px; margin:0 auto; padding:0 28px; }
+  .slide { min-height:94vh; display:flex; flex-direction:column; justify-content:center; padding:44px 0; scroll-snap-align:start; }
+  .kicker { font-size:12px; font-weight:800; letter-spacing:.2em; color:var(--blue); text-transform:uppercase; margin:0 0 16px; }
+  h1 { font-size:64px; line-height:1.04; margin:0 0 18px; letter-spacing:-.015em; }
   h1 .accent { color:var(--blue); }
-  .lede { font-size:18px; line-height:1.55; color:#c6d4f2; margin:0 0 24px; max-width:560px; }
-  .hero-ctas { display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
-  .hero-note { font-size:13px; color:var(--muted); margin-top:12px; }
+  h2 { font-size:40px; line-height:1.1; margin:0 0 14px; letter-spacing:-.01em; }
+  .sub { font-size:19px; line-height:1.5; color:#c6d4f2; margin:0; max-width:640px; }
+  .caption { font-size:14px; color:var(--muted); margin-top:14px; }
+  .caption strong { color:var(--text); }
+  img.shot { width:100%; height:auto; display:block; border-radius:16px; border:1px solid var(--line); box-shadow:0 24px 60px rgba(0,0,0,.5); }
+  .frame { position:relative; }
+  .chips { position:absolute; left:16px; bottom:16px; display:flex; gap:8px; flex-wrap:wrap; }
+  .chip { background:rgba(5,10,22,.82); border:1px solid var(--line); color:var(--text); border-radius:999px; padding:6px 14px; font-size:13px; font-weight:700; backdrop-filter: blur(4px); }
+  .chip b { color:var(--red); } .chip b.g { color:var(--green); }
 
-  .flow { background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:22px; }
-  .flow h3 { margin:0 0 14px; font-size:12px; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); }
-  .flow-step { display:flex; align-items:center; gap:12px; padding:9px 0; }
-  .flow-step + .flow-step { border-top:1px solid #1b2947; }
-  .flow-num { width:28px; height:28px; flex:0 0 auto; border-radius:50%; background:var(--brand); color:#fff; display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:800; }
-  .flow-step strong { display:block; font-size:15px; }
-  .flow-step span { font-size:13px; color:var(--muted); }
+  /* funnel */
+  .funnel { display:grid; grid-template-columns: 1fr auto 1fr; gap:22px; align-items:center; margin-top:30px; }
+  @media (max-width:820px){ .funnel{ grid-template-columns:1fr; } .funnel .arrow{ transform:rotate(90deg); justify-self:center; } }
+  .alerts { display:flex; flex-wrap:wrap; gap:8px; }
+  .alert { background:#3a1410; border:1px solid var(--red); color:#ffb3ab; border-radius:8px; padding:7px 11px; font-size:12px; font-weight:700; }
+  .alert:nth-child(3n){ background:#12283f; border-color:var(--blue); color:#bcd7ff; }
+  .alert:nth-child(4n){ background:#3a2c10; border-color:var(--amber); color:#ffe1a3; }
+  .arrow { font-size:44px; color:var(--blue); font-weight:800; line-height:1; }
+  .incident-card { background:linear-gradient(135deg,#0d2b1f,#0e1626); border:1px solid var(--green); border-radius:16px; padding:26px; text-align:center; }
+  .incident-card .big { font-size:34px; font-weight:800; }
+  .incident-card .small { color:var(--muted); font-size:14px; margin-top:6px; line-height:1.5; }
 
-  .pillars { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:16px; margin-top:40px; }
-  .pillar { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:20px 22px; }
-  .pillar .n { font-size:12px; font-weight:800; letter-spacing:.14em; color:var(--blue); }
-  .pillar h3 { margin:8px 0 8px; font-size:18px; }
-  .pillar p { margin:0; color:#c6d4f2; line-height:1.55; font-size:14px; }
+  /* steps */
+  .steps { display:grid; grid-template-columns:repeat(5,1fr); gap:0; margin-top:44px; position:relative; }
+  @media (max-width:860px){ .steps{ grid-template-columns:1fr; gap:18px; } .steps::before{ display:none; } }
+  .steps::before { content:""; position:absolute; top:27px; left:10%; right:10%; height:3px; background:linear-gradient(90deg,var(--blue),var(--green)); border-radius:2px; }
+  .step { text-align:center; padding:0 10px; position:relative; }
+  .step .num { width:54px; height:54px; margin:0 auto 14px; border-radius:50%; background:var(--panel); border:2px solid var(--blue); display:flex; align-items:center; justify-content:center; font-size:19px; font-weight:800; position:relative; z-index:1; }
+  .step:last-child .num { border-color:var(--green); background:#0d2b1f; }
+  .step strong { display:block; font-size:16px; margin-bottom:6px; }
+  .step span { font-size:13px; color:var(--muted); line-height:1.45; display:block; }
 
-  .stats { display:flex; flex-wrap:wrap; gap:12px; margin-top:26px; }
-  .stat { flex:1 1 200px; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px 18px; }
-  .stat strong { display:block; font-size:20px; }
-  .stat span { font-size:13px; color:var(--muted); }
+  /* bar chart */
+  .chart { margin-top:30px; display:flex; flex-direction:column; gap:12px; }
+  .bar-row { display:grid; grid-template-columns: 210px 1fr 92px; gap:14px; align-items:center; font-size:14px; }
+  @media (max-width:640px){ .bar-row{ grid-template-columns:130px 1fr 70px; } }
+  .bar-row .name { color:#c6d4f2; font-weight:600; }
+  .bar-row .name small { display:block; color:var(--muted); font-weight:400; font-size:12px; }
+  .track { height:22px; background:#16233c; border-radius:6px; overflow:hidden; }
+  .fill { height:100%; border-radius:6px; background:linear-gradient(90deg,var(--brand),var(--blue)); }
+  .fill.hot { background:linear-gradient(90deg,#b03a5b,#ff6b5e); }
+  .bar-row .val { font-weight:800; text-align:right; }
+  .stat-chips { display:flex; gap:12px; flex-wrap:wrap; margin-top:26px; }
+  .stat-chip { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px 18px; }
+  .stat-chip strong { display:block; font-size:22px; }
+  .stat-chip span { font-size:12px; color:var(--muted); }
 
-  .presenter { margin-top:36px; background:linear-gradient(135deg,#12233f,#0e1626); border:1px solid var(--line); border-radius:16px; padding:22px 26px; display:flex; flex-wrap:wrap; gap:18px; align-items:center; }
-  .avatar { width:58px; height:58px; border-radius:50%; background:var(--brand); color:#fff; display:flex; align-items:center; justify-content:center; font-size:21px; font-weight:800; flex:0 0 auto; }
-  .presenter .who strong { font-size:19px; display:block; }
+  /* table */
+  table.compare { width:100%; border-collapse:collapse; margin-top:28px; font-size:16px; }
+  table.compare th, table.compare td { padding:14px 18px; text-align:left; border-bottom:1px solid var(--line); }
+  table.compare thead th { font-size:13px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); }
+  table.compare td:first-child { color:var(--muted); font-weight:700; width:26%; }
+  table.compare td.bad { color:#ffb3ab; }
+  table.compare td.good { color:#a9f5d2; font-weight:700; }
+  table.compare tbody tr:last-child td { border-bottom:none; }
+
+  /* closing */
+  .closing { text-align:center; align-items:center; }
+  .closing .tagline { font-size:46px; font-weight:800; line-height:1.15; max-width:820px; margin:18px auto 30px; }
+  .presenter { display:flex; align-items:center; gap:16px; background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:18px 26px; }
+  .avatar { width:60px; height:60px; border-radius:50%; background:var(--brand); color:#fff; display:flex; align-items:center; justify-content:center; font-size:22px; font-weight:800; flex:0 0 auto; }
+  .presenter .who { text-align:left; }
+  .presenter .who strong { font-size:20px; display:block; }
   .presenter .who span { color:var(--muted); font-size:14px; }
-  .presenter .links { margin-left:auto; display:flex; gap:10px; flex-wrap:wrap; }
-  footer { margin-top:28px; color:var(--muted); font-size:12px; display:flex; flex-wrap:wrap; gap:8px 20px; }
-  footer a { color:var(--blue); }
+  .presenter .links { margin-left:auto; display:flex; gap:18px; flex-wrap:wrap; font-size:15px; }
+  .presenter a { color:var(--blue); text-decoration:none; }
+  .presenter a:hover { text-decoration:underline; }
+  .scroll-hint { margin-top:44px; color:var(--muted); font-size:13px; letter-spacing:.14em; }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <header>
-    <svg class="logo" viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="92" fill="#172b4d"/><polyline points="82,379 194,297 276,338 369,174 440,133" fill="none" stroke="#5ca3ff" stroke-width="26" stroke-linejoin="round" stroke-linecap="round"/><circle cx="82" cy="379" r="30" fill="#fff"/><circle cx="194" cy="297" r="30" fill="#fff"/><circle cx="276" cy="338" r="30" fill="#fff"/><circle cx="369" cy="174" r="30" fill="#fff"/><circle cx="440" cy="133" r="30" fill="#fff"/><circle cx="82" cy="379" r="12" fill="#1868db"/><circle cx="194" cy="297" r="12" fill="#1868db"/><circle cx="276" cy="338" r="12" fill="#1868db"/><circle cx="369" cy="174" r="12" fill="#1868db"/><circle cx="440" cy="133" r="12" fill="#1868db"/></svg>
-    <div>
-      <div class="brand-name">SignalGraph</div>
-      <div class="brand-tag">From signal to context. From context to action.</div>
-    </div>
-    <div class="head-cta">
-      <a class="btn" href="#how">How it works</a>
-      <a class="btn primary" href="smartad-simulator.html">Start the live demo →</a>
-    </div>
-  </header>
 
-  <section class="hero">
-    <div>
-      <p class="eyebrow">SignalGraph · Jira Cloud App</p>
-      <h1>Your monitoring says something broke. <span class="accent">SignalGraph tells you what it means — and what to do next.</span></h1>
-      <p class="lede">Existing tools — Prometheus, Grafana, your apps, IoT hardware — raise alerts. SignalGraph sits above them: it correlates each real problem into one accountable Jira incident, explains the business impact in plain language, assigns the right people with guided tasks, and only closes when monitoring proves the service is back.</p>
-      <div class="hero-ctas">
-        <a class="btn primary" href="smartad-simulator.html">▶ Start the live demo</a>
-        <a class="btn" href="#how">How it works ↓</a>
+  <!-- 1 · TITLE -->
+  <section class="slide" id="s1">
+    <div style="display:flex;align-items:center;gap:16px;margin-bottom:34px">
+      <img src="../listing/icon-512.png" alt="SignalGraph icon" style="width:72px;height:72px;border-radius:16px" />
+      <div>
+        <div style="font-size:26px;font-weight:800">SignalGraph</div>
+        <div style="color:var(--muted);font-size:14px">Jira Cloud App</div>
       </div>
-      <p class="hero-note">Live demo ahead: 20 billboard screens in Nairobi go down — watch detection, customer drafts, approvals and verified recovery happen in seconds.</p>
     </div>
-    <div class="flow" id="how">
-      <h3>How it works</h3>
-      <div class="flow-step"><span class="flow-num">1</span><div><strong>Signal arrives</strong><span>Alertmanager, Grafana, signed API events, or IoT gateways — authenticated before anything is trusted.</span></div></div>
-      <div class="flow-step"><span class="flow-num">2</span><div><strong>Correlate, don't duplicate</strong><span>Retries never double-count; 30 alerts from one outage become one incident, not thirty tickets.</span></div></div>
-      <div class="flow-step"><span class="flow-num">3</span><div><strong>One Jira incident, with context</strong><span>Owner, team, runbook, affected customers and quantified impact — facts vs hypotheses clearly separated.</span></div></div>
-      <div class="flow-step"><span class="flow-num">4</span><div><strong>Humans approve, tasks execute</strong><span>Guided follow-ups with rich instructions; customer-facing actions wait for human approval. Duplicates are impossible by design.</span></div></div>
-      <div class="flow-step"><span class="flow-num">5</span><div><strong>Verified recovery closes it</strong><span>Monitoring confirms the service is up → incident and technical tasks auto-close. A later failure files a fresh incident.</span></div></div>
+    <p class="kicker">From signal to context. From context to action.</p>
+    <h1>Something broke.<br /><span class="accent">Now what?</span></h1>
+    <p class="sub">SignalGraph turns monitoring alerts into one accountable Jira incident — with owners, customer impact, guided tasks, and verified recovery.</p>
+    <div class="scroll-hint">SCROLL ↓</div>
+  </section>
+
+  <!-- 2 · THE PROBLEM -->
+  <section class="slide" id="s2">
+    <p class="kicker">The problem today</p>
+    <h2>30 alerts. One outage.<br />Thirty tickets.</h2>
+    <div class="funnel">
+      <div class="alerts" aria-label="Repeated alerts">
+        <span class="alert">timeout ×7</span><span class="alert">HTTP 500 ×6</span><span class="alert">heartbeat missing ×9</span>
+        <span class="alert">CPU high ×3</span><span class="alert">queue growing ×4</span><span class="alert">retry failed ×5</span>
+        <span class="alert">timeout ×2</span><span class="alert">HTTP 503 ×4</span><span class="alert">disk latency ×3</span>
+      </div>
+      <div class="arrow" aria-hidden="true">→</div>
+      <div class="incident-card">
+        <div class="big">1 incident</div>
+        <div class="small">1 owner · 1 team<br />exact customer impact<br />verified recovery</div>
+      </div>
+    </div>
+    <p class="caption"><strong>SignalGraph correlates first</strong> — duplicates never become duplicates.</p>
+  </section>
+
+  <!-- 3 · HOW IT WORKS -->
+  <section class="slide" id="s3">
+    <p class="kicker">How it works</p>
+    <h2>Signal in. <span style="color:var(--blue)">Accountable action</span> out.</h2>
+    <div class="steps">
+      <div class="step"><div class="num">1</div><strong>Signal</strong><span>Grafana · Prometheus · APIs · IoT — authenticated</span></div>
+      <div class="step"><div class="num">2</div><strong>Correlate</strong><span>Duplicates suppressed, episodes detected</span></div>
+      <div class="step"><div class="num">3</div><strong>Incident</strong><span>Owner, impact &amp; evidence in Jira</span></div>
+      <div class="step"><div class="num">4</div><strong>Approve</strong><span>Guided tasks; customer actions need a human</span></div>
+      <div class="step"><div class="num">5</div><strong>Recovered</strong><span>Monitoring proves it — then it auto-closes</span></div>
+    </div>
+    <p class="caption">No process runs only when you click — ingestion and processing happen <strong>as events arrive</strong>, 24/7.</p>
+  </section>
+
+  <!-- 4 · BILLBOARD WALL -->
+  <section class="slide" id="s4">
+    <p class="kicker">Live demo · Nairobi</p>
+    <h2>20 screens. Two go dark.</h2>
+    <div class="frame" style="margin-top:20px">
+      <img class="shot" src="../listing/screenshots/demo-billboard-wall.png" alt="Billboard wall of 20 SmartAd screens playing, with simulator controls" />
+      <div class="chips"><span class="chip"><b>2</b> screens offline</span><span class="chip"><b class="g">18</b> still playing</span><span class="chip">480 plays identified</span></div>
     </div>
   </section>
 
-  <section class="pillars">
-    <div class="pillar"><div class="n">01 · CONNECT</div><h3>Keep the tools you already have</h3><p>No rip-and-replace, no agents on every app. Point your existing monitoring, CI and hardware at SignalGraph with copy-ready webhook/API setup — or run the optional self-hosted gateway for private networks.</p></div>
-    <div class="pillar"><div class="n">02 · UNDERSTAND</div><h3>Business impact, not just alerts</h3><p>Every incident shows what's affected downstream, which customers and revenue are at risk, and evidence with provenance — so teams act on meaning, not noise. Unknowns are labelled unknown, never guessed.</p></div>
-    <div class="pillar"><div class="n">03 · ACT SAFELY</div><h3>Guided response, human in control</h3><p>Right-sized tasks land in Jira with instructions, owners and SLAs. Anything customer-facing needs approval first. Recovery is verified by monitoring before anything closes — no premature "Done".</p></div>
+  <!-- 5 · IMPACT CHART -->
+  <section class="slide" id="s5">
+    <p class="kicker">Business impact, quantified</p>
+    <h2>Exactly which ads stopped — and what they're worth.</h2>
+    <div class="chart" aria-label="Booked plays today per campaign on the two down screens">
+      <div class="bar-row"><span class="name">Test Drive Weekend<small>Savanna Motors · Mombasa Rd</small></span><span class="track"><span class="fill hot" style="display:block;width:100%"></span></span><span class="val">120 plays</span></div>
+      <div class="bar-row"><span class="name">Savings Week<small>Zuri Bank · Kimathi St</small></span><span class="track"><span class="fill hot" style="display:block;width:80%"></span></span><span class="val">96 plays</span></div>
+      <div class="bar-row"><span class="name">Home Refresh Sale<small>Moko Furniture · Mombasa Rd</small></span><span class="track"><span class="fill" style="display:block;width:67%"></span></span><span class="val">80 plays</span></div>
+      <div class="bar-row"><span class="name">5G Everywhere<small>Orbit Telecom · Mombasa Rd</small></span><span class="track"><span class="fill" style="display:block;width:60%"></span></span><span class="val">72 plays</span></div>
+      <div class="bar-row"><span class="name">First Sip Morning<small>Nairobi Coffee Co. · Kimathi St</small></span><span class="track"><span class="fill" style="display:block;width:53%"></span></span><span class="val">64 plays</span></div>
+      <div class="bar-row"><span class="name">Cover the Journey<small>Twiga Insurance · Kimathi St</small></span><span class="track"><span class="fill" style="display:block;width:40%"></span></span><span class="val">48 plays</span></div>
+    </div>
+    <div class="stat-chips">
+      <div class="stat-chip"><strong>480</strong><span>plays paused today</span></div>
+      <div class="stat-chip"><strong>KES 713,000</strong><span>booked value affected</span></div>
+      <div class="stat-chip"><strong>6</strong><span>advertisers to notify</span></div>
+    </div>
+    <p class="caption">Demo scenario figures from today's schedule for the down screens only.</p>
   </section>
 
-  <div class="stats">
-    <div class="stat"><strong>1 incident</strong><span>per real problem — deduped &amp; correlated</span></div>
-    <div class="stat"><strong>480 plays · KES 713k</strong><span>demo scenario: exact customer impact in seconds</span></div>
-    <div class="stat"><strong>0 duplicates</strong><span>deterministic labels check before anything is created</span></div>
-    <div class="stat"><strong>Verified close</strong><span>auto-closes only when monitoring proves recovery</span></div>
-  </div>
+  <!-- 6 · COMPARISON TABLE -->
+  <section class="slide" id="s6">
+    <p class="kicker">Why teams switch</p>
+    <h2>Alerts alone vs <span style="color:var(--blue)">SignalGraph</span></h2>
+    <table class="compare">
+      <thead><tr><th></th><th>Raised alerts</th><th>SignalGraph</th></tr></thead>
+      <tbody>
+        <tr><td>Tickets</td><td class="bad">30 duplicates</td><td class="good">1 incident per problem</td></tr>
+        <tr><td>Ownership</td><td class="bad">Who's on it?</td><td class="good">Configured owner + team</td></tr>
+        <tr><td>Impact</td><td class="bad">Unknown</td><td class="good">Exact plays &amp; customers</td></tr>
+        <tr><td>Customer comms</td><td class="bad">Manual scramble</td><td class="good">Drafted, edited, approved</td></tr>
+        <tr><td>Closure</td><td class="bad">Manual "Done"</td><td class="good">Verified auto-close</td></tr>
+      </tbody>
+    </table>
+  </section>
 
-  <section class="presenter">
-    <div class="avatar" aria-hidden="true">BK</div>
-    <div class="who">
-      <strong>Brian Keya</strong>
-      <span>Builder of SignalGraph — connecting operational signals to accountable action in Jira.</span>
-    </div>
-    <div class="links">
-      <a class="btn" href="mailto:brianosiemokeya@gmail.com">brianosiemokeya@gmail.com</a>
-      <a class="btn" href="https://www.briankeya.tech" target="_blank" rel="noopener">www.briankeya.tech ↗</a>
-      <a class="btn primary" href="smartad-simulator.html">Start the live demo →</a>
+  <!-- 7 · APP + COMMS -->
+  <section class="slide" id="s7">
+    <p class="kicker">Apps &amp; customers included</p>
+    <h2>Software down? Same flow.</h2>
+    <div class="frame" style="margin-top:20px">
+      <img class="shot" src="../listing/screenshots/demo-pc-and-comms.png" alt="Campaign app on a PC mock with review queue, and customer communications panel" />
+      <div class="chips"><span class="chip">App errors → incident</span><span class="chip">Queue SLA breach → incident</span><span class="chip"><b class="g">Drafts</b> ready to send</span></div>
     </div>
   </section>
 
-  <footer>
-    <span>SignalGraph for Jira Cloud · Built on Atlassian Forge</span>
-    <span>Demo data on this page is synthetic (SmartAd Media, Nairobi).</span>
-    <span><a href="https://www.briankeya.tech" target="_blank" rel="noopener">briankeya.tech</a></span>
-  </footer>
+  <!-- 8 · CLOSING -->
+  <section class="slide closing">
+    <p class="kicker">SignalGraph</p>
+    <div class="tagline">From signal to context.<br />From context to <span style="color:var(--blue)">action</span>.</div>
+    <div class="presenter">
+      <div class="avatar" aria-hidden="true">BK</div>
+      <div class="who">
+        <strong>Brian Keya</strong>
+        <span>Builder of SignalGraph</span>
+      </div>
+      <div class="links">
+        <a href="mailto:brianosiemokeya@gmail.com">brianosiemokeya@gmail.com</a>
+        <a href="https://www.briankeya.tech" target="_blank" rel="noopener">www.briankeya.tech ↗</a>
+      </div>
+    </div>
+  </section>
+
 </div>
 </body>
 </html>
