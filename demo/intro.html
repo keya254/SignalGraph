@@ -12,9 +12,9 @@
   * { box-sizing: border-box; }
   html { scroll-behavior:smooth; scroll-snap-type:y proximity; }
   body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: radial-gradient(1200px 620px at 50% -10%, #16263f 0%, var(--bg) 60%); color: var(--text); }
-  .wrap { max-width:1220px; margin:0 auto; padding:0 28px; }
-  .slide { min-height:94vh; display:flex; flex-direction:column; justify-content:center; padding:44px 0; scroll-snap-align:start; position:relative; overflow:hidden; isolation:isolate; }
-  .slide-bg { position:absolute; inset:-14% 0; background-size:cover; background-position:center; z-index:0; will-change:transform; }
+  .wrap { max-width:none; margin:0; padding:0; }
+  .slide { min-height:94vh; display:flex; flex-direction:column; justify-content:center; padding:44px 5vw; scroll-snap-align:start; position:relative; overflow:hidden; isolation:isolate; }
+  .slide-bg { position:absolute; inset:-20% 0; background-size:cover; background-position:center; z-index:0; will-change:transform; }
   .slide::after { content:""; position:absolute; inset:0; z-index:0; background:linear-gradient(180deg, rgba(5,10,22,.58), rgba(5,10,22,.40) 45%, rgba(5,10,22,.66)); pointer-events:none; }
   .slide > *:not(.slide-bg) { position:relative; z-index:1; }
   .kicker { font-size:12px; font-weight:800; letter-spacing:.2em; color:var(--blue); text-transform:uppercase; margin:0 0 16px; }
@@ -238,7 +238,9 @@
       layers.forEach(function (bg) {
         var r = bg.parentElement.getBoundingClientRect();
         if (r.bottom < -100 || r.top > vh + 100) return;
-        var offset = (r.top + r.height / 2 - vh / 2) * -0.12;
+        var maxShift = Math.max(0, r.height * 0.20 - 12);
+        var raw = (r.top + r.height / 2 - vh / 2) * -0.28;
+        var offset = Math.max(-maxShift, Math.min(maxShift, raw));
         bg.style.transform = 'translate3d(0,' + offset.toFixed(1) + 'px,0)';
       });
     }
