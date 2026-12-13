@@ -137,6 +137,7 @@ the owner's go/no-go. The owner controls the actual upload and publication.
 - **Supported products:** Jira Cloud
 - **Pricing:** undecided — owner must choose free vs paid before submission (see Packaging notes below)
 - **Support:** brianosiemokeya@gmail.com · www.briankeya.tech (owner details filled in 2026-12-13; retention/pricing/governing-law placeholders remain in PRIVACY/EULA)
+- **Live site / legal URLs (GitHub Pages, enabled 2026-12-13):** https://keya254.github.io/SignalGraph/ · Privacy: https://keya254.github.io/SignalGraph/PRIVACY.html · Terms: https://keya254.github.io/SignalGraph/EULA.html · Support: https://keya254.github.io/SignalGraph/SUPPORT.html
 - **Docs:** repository `README.md` + in-product **Integrations** (sources, copy-ready provider snippets, service mappings incl. bulk JSON import) and **Automations** (routing rules) tabs
 
 ### Permissions / scope justification
