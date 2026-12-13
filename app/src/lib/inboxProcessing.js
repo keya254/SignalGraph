@@ -29,6 +29,32 @@ export async function processInboxRecord(record) {
     });
   }
 
+  // Heartbeat-only correlations (asset reporting healthy/recovered before any
+  // incident) feed the asset heartbeat registry instead of filing a Jira
+  // issue — dozens of healthy screens must not become dozens of incidents.
+  if (processed.correlation && processed.correlation.heartbeatOnly) {
+    await repo
+      .putAssetHeartbeat({
+        assetId: record.event.assetId,
+        at: processed.correlation.lastSeen || record.event.observedAt || null,
+        signalType: record.event.signalType || null,
+        source: record.event.source || record.sourceId || null,
+        health: (record.event.evidence && record.event.evidence.health) || 'healthy',
+        summary: String(record.event.summary || 'healthy heartbeat').slice(0, 160),
+      })
+      .catch(() => {});
+    await repo.updateInbox(record.sourceId, record.eventId, {
+      processed: true,
+      status: 'processed',
+      stage: 'done',
+      fingerprint,
+      incidentKey: null,
+      processedAt: new Date().toISOString(),
+      lastError: null,
+    });
+    return { processed, incident: null, heartbeatOnly: true };
+  }
+
   const incident = await routeIncident(record.event, processed.correlation);
   await repo.updateInbox(record.sourceId, record.eventId, {
     processed: true,

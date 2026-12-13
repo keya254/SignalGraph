@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import api, { route } from '@forge/api';
 import * as repo from './repo';
 import { addWatchers } from './assignments';
-import { assignIssue } from './jiraIssues';
+import { assignIssue, findIssueByLabel } from './jiraIssues';
+import { taskLabel } from './routingRules.mjs';
 
 const PROPOSAL_TTL_MS = 15 * 60 * 1000;
 
@@ -110,6 +111,10 @@ export async function approveProposal(proposalId, { actorAccountId = null } = {}
   if (proposal.status === 'executed' || proposal.status === 'executing') {
     return { ok: true, alreadyExecuted: true, remediationIssueKey: proposal.remediationIssueKey || null };
   }
+  // Expired proposals stay distinguishable so the UI can offer a fresh
+  // proposal instead of dead-ending on not_pending (the task remains
+  // pending-approval and can be re-proposed via createTaskProposal).
+  if (proposal.status === 'expired') return { ok: false, error: 'expired', status: proposal.status };
   if (proposal.status !== 'pending') return { ok: false, error: 'not_pending', status: proposal.status };
 
   if (Date.now() > Date.parse(proposal.expiresAt)) {
@@ -130,19 +135,33 @@ export async function approveProposal(proposalId, { actorAccountId = null } = {}
 
   const targetProject = (proposal.payload && proposal.payload.projectKey) || incident.projectKey;
   const summary = (proposal.payload && proposal.payload.summary) || `Remediation for ${incident.assetId || proposal.issueKey}`;
-  const label = (proposal.payload && proposal.payload.label) || 'sg-remediation';
-  const remediationIssueKey = await createIssue(
-    targetProject,
-    summary,
-    (proposal.payload && proposal.payload.description) || `Approved remediation for ${proposal.issueKey}.`,
-    label
-  );
+  // Deterministic labels make execution idempotent across proposals: a task
+  // proposal carries its task label; a generic remediation gets one label per
+  // incident, so re-proposing after expiry can never create a duplicate.
+  const label =
+    (proposal.payload && proposal.payload.label) ||
+    (proposal.payload && proposal.payload.taskKey
+      ? taskLabel(proposal.issueKey, proposal.payload.taskKey)
+      : `sg-remediation-${String(proposal.issueKey).toLowerCase()}`);
+
+  // Dedupe before creating: if an earlier proposal (or the auto-create path)
+  // already created this work, reuse it instead of creating a duplicate.
+  let remediationIssueKey = await findIssueByLabel(targetProject, label).catch(() => null);
+  const alreadyExisted = Boolean(remediationIssueKey);
+  if (!remediationIssueKey) {
+    remediationIssueKey = await createIssue(
+      targetProject,
+      summary,
+      (proposal.payload && proposal.payload.description) || `Approved remediation for ${proposal.issueKey}.`,
+      label
+    );
+  }
   await linkIssues(remediationIssueKey, proposal.issueKey);
 
-  if (proposal.payload && proposal.payload.assigneeAccountId) {
+  if (!alreadyExisted && proposal.payload && proposal.payload.assigneeAccountId) {
     await assignIssue(remediationIssueKey, proposal.payload.assigneeAccountId).catch(() => {});
   }
-  if (proposal.payload && Array.isArray(proposal.payload.watcherAccountIds)) {
+  if (!alreadyExisted && proposal.payload && Array.isArray(proposal.payload.watcherAccountIds)) {
     await addWatchers(remediationIssueKey, proposal.payload.watcherAccountIds);
   }
 
@@ -181,15 +200,97 @@ export async function approveProposal(proposalId, { actorAccountId = null } = {}
     action: proposal.payload && proposal.payload.taskKey ? 'approve-task' : 'approve-proposal',
     proposalId,
     incidentKey: proposal.issueKey,
-    result: 'executed',
+    result: alreadyExisted ? 'executed-existing' : 'executed',
     remediationIssueKey,
     timestamp: new Date().toISOString(),
   });
 
   return {
     ok: true,
+    alreadyExisted,
     remediationIssueKey,
     taskIssueKey: proposal.payload && proposal.payload.taskKey ? remediationIssueKey : undefined,
     proposalId,
   };
+}
+
+// (Re-)propose an approval-gated follow-up task. Used when the original
+// proposal expired (15-minute TTL) while the task stayed pending-approval.
+// Never duplicates work: an already-created/linked issue (deterministic
+// label) is reused and the task marked created; a still-pending fresh
+// proposal is returned as-is; only otherwise is a new proposal minted and
+// pointed to by the task.
+export async function createTaskProposal(issueKey, taskKey) {
+  const incident = await repo.getIncident(issueKey);
+  if (!incident) return { ok: false, error: 'incident_missing' };
+  const task = await repo.getTask(issueKey, taskKey);
+  if (!task) return { ok: false, error: 'task_not_found' };
+  if (task.status === 'created' && task.issueKey) {
+    return { ok: true, alreadyCreated: true, issueKey: task.issueKey, task };
+  }
+
+  const label = task.label || taskLabel(issueKey, taskKey);
+  const projectKey = task.projectKey || incident.projectKey;
+  const existingIssue = await findIssueByLabel(projectKey, label).catch(() => null);
+  if (existingIssue) {
+    const marked = {
+      ...task,
+      status: 'created',
+      issueKey: existingIssue,
+      updatedAt: new Date().toISOString(),
+      rationale: 'existing linked task reused by deterministic label (re-propose check)',
+    };
+    await repo.putTask(marked);
+    return { ok: true, alreadyExisted: true, issueKey: existingIssue, task: marked };
+  }
+
+  if (task.proposalId) {
+    const current = await repo.getProposal(task.proposalId).catch(() => null);
+    if (current && current.status === 'pending' && Date.now() < Date.parse(current.expiresAt)) {
+      return { ok: true, reused: true, proposal: current, task };
+    }
+    if (current && current.status === 'executed' && current.remediationIssueKey) {
+      const marked = { ...task, status: 'created', issueKey: current.remediationIssueKey, updatedAt: new Date().toISOString() };
+      await repo.putTask(marked);
+      return { ok: true, alreadyExecuted: true, issueKey: current.remediationIssueKey, task: marked };
+    }
+  }
+
+  const proposal = await createProposal({
+    issueKey,
+    actionType: 'create-task',
+    payload: {
+      taskKey,
+      label,
+      projectKey,
+      summary: task.summary,
+      description: task.summary,
+      role: task.role || null,
+      requiresApproval: true,
+      assigneeAccountId: task.assigneeAccountId || null,
+      assigneeDisplayName: task.assigneeDisplayName || null,
+      assigneeGroup: task.assigneeGroup || null,
+      watcherAccountIds: (task.watchers || []).map((w) => (typeof w === 'string' ? w : w && w.accountId)).filter(Boolean),
+      skills: task.skills || [],
+      assignmentRationale: task.assignmentRationale || null,
+    },
+  });
+  const marked = {
+    ...task,
+    status: 'pending-approval',
+    proposalId: proposal.proposalId,
+    updatedAt: new Date().toISOString(),
+  };
+  await repo.putTask(marked);
+  await repo
+    .addAudit({
+      operationId: `task-repropose-${issueKey}-${taskKey}-${Date.now()}`,
+      action: 'task.reproposed',
+      incidentKey: issueKey,
+      templateKey: taskKey,
+      proposalId: proposal.proposalId,
+      at: new Date().toISOString(),
+    })
+    .catch(() => {});
+  return { ok: true, proposal, task: marked };
 }

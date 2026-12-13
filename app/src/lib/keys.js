@@ -4,6 +4,7 @@ export const key = {
   source: (sourceId) => `source:${sourceId}`,
   sourceHealth: (sourceId) => `sourcehealth:${sourceId}`,
   asset: (externalId) => `asset:${externalId}`,
+  assetHeartbeat: (externalId) => `asset-heartbeat:${externalId}`,
   correlation: (fingerprint) => `correlation:${fingerprint}`,
   incident: (incidentKey) => `incident:${incidentKey}`,
   evidence: (incidentKey, evidenceId) => `evidence:${incidentKey}:${evidenceId}`,

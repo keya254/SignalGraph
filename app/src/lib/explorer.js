@@ -366,6 +366,10 @@ export async function getIncidentContext(issueKey, options = {}) {
   const adSchedule = (demoScope && demoScope.adSchedule) || [];
   if (adSchedule.length) {
     const adBaseY = impacted.length ? 420 + Math.ceil(impacted.length / 3) * 190 : 420;
+    const allConfirmed =
+      demoScope.playsConfirmedToday != null &&
+      demoScope.expectedPlaysToday != null &&
+      demoScope.playsConfirmedToday >= demoScope.expectedPlaysToday;
     adSchedule.forEach((ad, i) => {
       const id = `ad-${i}`;
       const col = i % 3;
@@ -373,12 +377,12 @@ export async function getIncidentContext(issueKey, options = {}) {
       nodes.push(
         graphNode({
           id,
-          label: `Ad not playing: ${ad.campaign || 'Campaign'}${ad.client ? ` (${ad.client})` : ''}`,
+          label: `${allConfirmed ? 'Ad playing' : 'Ad not playing'}: ${ad.campaign || 'Campaign'}${ad.client ? ` (${ad.client})` : ''}`,
           x: 340 + col * 300,
           y: adBaseY + row * 190,
-          kind: 'impacted',
+          kind: allConfirmed ? 'working' : 'impacted',
           status: 'observed',
-          health: 'down',
+          health: allConfirmed ? 'healthy' : 'down',
           freshness: demoScope.observedAt || observedAt,
           observationSummary: `${ad.playsBookedToday ?? '?'} plays booked today, ${demoScope.playsConfirmedToday ?? 0} confirmed`,
           demo: demoScope.demo,
@@ -393,7 +397,7 @@ export async function getIncidentContext(issueKey, options = {}) {
           source: 'service',
           target: id,
           edgeType: 'observed',
-          label: 'not playing',
+          label: allConfirmed ? 'playing' : 'not playing',
           provenance: 'Monitor schedule + proof-of-play',
           basis: `Ad scheduled on ${incident.assetId} today; confirmed plays ${demoScope.playsConfirmedToday ?? 0}`,
           lastVerifiedAt: demoScope.observedAt || observedAt,
@@ -403,8 +407,19 @@ export async function getIncidentContext(issueKey, options = {}) {
   }
 
   const enriched = await enrichWithGraph({ nodes, edges }, userAri);
-  const tasks = (await repo.listTasks(issueKey).catch(() => []) || []).sort((a, b) =>
+  const rawTasks = (await repo.listTasks(issueKey).catch(() => []) || []).sort((a, b) =>
     String(a.templateKey).localeCompare(String(b.templateKey))
+  );
+  // Surface each approval-gated task's proposal state/expiry so the UI can
+  // tell "approve now" from "proposal expired — re-propose" (proposals live
+  // 15 minutes; tasks otherwise stay pending-approval forever).
+  const tasks = await Promise.all(
+    rawTasks.map(async (task) => {
+      if (!task || !task.proposalId || task.status !== 'pending-approval') return task;
+      const proposal = await repo.getProposal(task.proposalId).catch(() => null);
+      if (!proposal) return { ...task, proposalStatus: 'not_found' };
+      return { ...task, proposalStatus: proposal.status, proposalExpiresAt: proposal.expiresAt || null };
+    })
   );
   // Remediation proposals for this issue (newest first), so a pending proposal
   // survives a page refresh instead of the Approve button silently disabling.

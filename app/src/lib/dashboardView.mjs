@@ -71,12 +71,13 @@ const isHeartbeatLike = (incident) =>
     `${text(incident && incident.signalType)} ${text(incident && incident.summary)}`.toLowerCase()
   );
 
-// One asset's fleet status from its OWN latest incident only:
+// One asset's fleet status from its OWN latest incident only (plus its
+// heartbeat registry entry):
 //  - active heartbeat/screen incident -> down ("Offline")
 //  - any other active incident        -> degraded
-//  - fresh (<24h) recovery signal     -> working
+//  - fresh (<24h) healthy heartbeat or recovery signal -> working
 //  - stale signal or no signal        -> unknown (never assumed healthy)
-export function deriveAssetStatus(asset, incidents = [], now = Date.now()) {
+export function deriveAssetStatus(asset, incidents = [], now = Date.now(), heartbeat = null) {
   const externalId = asset && asset.externalId;
   const own = (incidents || [])
     .filter((i) => i && i.assetId === externalId)
@@ -95,6 +96,16 @@ export function deriveAssetStatus(asset, incidents = [], now = Date.now()) {
     };
   }
   const latest = own[0] || null;
+  const heartbeatAt = (heartbeat && heartbeat.at) || null;
+  const heartbeatMs = heartbeatAt ? Date.parse(heartbeatAt) : NaN;
+  if (Number.isFinite(heartbeatMs) && now - heartbeatMs <= FLEET_STALE_AFTER_MS) {
+    return {
+      status: 'working', label: 'Working', incidentKey: latest && latest.key ? latest.key : null,
+      severity: latest ? latest.severity || null : null, signalType: (heartbeat && heartbeat.signalType) || (latest && latest.signalType) || null, since: heartbeatAt,
+      heartbeatAt,
+      basis: `Fresh healthy heartbeat at ${heartbeatAt}${heartbeat && heartbeat.source ? ` via ${heartbeat.source}` : ''}`,
+    };
+  }
   if (latest) {
     const at = latest.lastSeen || latest.firstSeen || null;
     const ms = at ? Date.parse(at) : NaN;
@@ -146,14 +157,15 @@ export function publicAssetView(asset, statusInfo = {}) {
     severity: statusInfo.severity || null,
     signalType: statusInfo.signalType || null,
     since: statusInfo.since || null,
+    lastHeartbeatAt: statusInfo.heartbeatAt || null,
     basis: statusInfo.basis || null,
   };
 }
 
-export function deriveFleetHealth(assets = [], incidents = [], now = Date.now()) {
+export function deriveFleetHealth(assets = [], incidents = [], now = Date.now(), heartbeatsByAsset = {}) {
   const views = (assets || [])
     .filter(Boolean)
-    .map((asset) => publicAssetView(asset, deriveAssetStatus(asset, incidents, now)))
+    .map((asset) => publicAssetView(asset, deriveAssetStatus(asset, incidents, now, heartbeatsByAsset[asset.externalId] || null)))
     .sort((a, b) => String(a.externalId).localeCompare(String(b.externalId)));
   const counts = { total: views.length, down: 0, degraded: 0, working: 0, unknown: 0 };
   for (const v of views) counts[v.status] = (counts[v.status] || 0) + 1;

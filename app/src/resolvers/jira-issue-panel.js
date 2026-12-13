@@ -1,6 +1,6 @@
 import Resolver from '@forge/resolver';
 import { getIncidentContext } from '../lib/explorer';
-import { approveProposal, createProposal } from '../lib/approvals';
+import { approveProposal, createProposal, createTaskProposal } from '../lib/approvals';
 import { getProposal } from '../lib/repo';
 import * as repo from '../lib/repo';
 import api, { route } from '@forge/api';
@@ -51,6 +51,15 @@ resolver.define('approveProposal', async (req) => {
   if (!proposal || !(await currentUserCanViewIssue(proposal.issueKey))) throw new Error('forbidden');
   const actorAccountId = (req && req.context && req.context.accountId) || null;
   return approveProposal(proposalId, { actorAccountId });
+});
+
+// Re-propose an approval-gated task whose proposal expired (dedupes against
+// any already-created linked issue before minting a fresh proposal).
+resolver.define('createTaskProposal', async (req) => {
+  const issueKey = issueKeyFrom(req);
+  const taskKey = req && req.payload && req.payload.taskKey;
+  if (!issueKey || !taskKey || !(await currentUserCanViewIssue(issueKey))) throw new Error('forbidden');
+  return createTaskProposal(issueKey, taskKey);
 });
 
 

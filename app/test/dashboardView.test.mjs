@@ -72,6 +72,23 @@ test('business impact sums booked plays across screens (208 + 272 = 480)', () =>
   assert.equal(deriveBusinessImpact([]).scheduledPlays, null);
 });
 
+test('fleet status: a fresh healthy heartbeat marks the asset working; stale heartbeat does not', () => {
+  const asset = { externalId: 'smartad-screen-02' };
+  const working = deriveAssetStatus(asset, [], NOW, { at: iso(5), source: 'simulator' });
+  assert.equal(working.status, 'working');
+  assert.match(working.basis, /healthy heartbeat/i);
+  const stale = deriveAssetStatus(asset, [], NOW, { at: iso(3000), source: 'simulator' });
+  assert.equal(stale.status, 'unknown');
+});
+
+test('fleet status: an active incident overrides a heartbeat (asset is not working while down)', () => {
+  const incidents = [
+    { key: 'SMAD-1', assetId: 'smartad-screen-01', state: 'investigating', severity: 'high', signalType: 'screen_heartbeat', firstSeen: iso(14), lastSeen: iso(14) },
+  ];
+  const status = deriveAssetStatus({ externalId: 'smartad-screen-01' }, incidents, NOW, { at: iso(1), source: 'simulator' });
+  assert.equal(status.status, 'down');
+});
+
 test('priority sort puts critical/high first, then most recent', () => {
   const sorted = sortByPriority([
     { key: 'B-2', severity: 'low', lastSeen: iso(1) },

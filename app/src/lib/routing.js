@@ -377,7 +377,10 @@ export async function routeIncident(event, correlation) {
 
   const issueTypeId =
     resolved.issueTypeId || (asset && asset.issueTypeId) || (await getCreateIssueTypeId(projectKey));
-  const label = labelForFingerprint(correlation.fingerprint);
+  // Episode-scoped label: a failure after recovery starts a new episode and
+  // must file a NEW incident, not rediscover/reopen the recovered one.
+  const baseLabel = labelForFingerprint(correlation.fingerprint);
+  const label = correlation.episode ? `${baseLabel}-e${correlation.episode}` : baseLabel;
   const assignment = await resolveAssignment(resolved);
 
   let issueKey = await findExistingIncidentKey(projectKey, label);

@@ -1,4 +1,4 @@
-import { ensureSource } from './repo';
+import { ensureSource, listIncidents } from './repo';
 import { canonicalPrefix, computeSignature } from './signing';
 import { handleIntake } from './intake';
 import { ensureSmartAdDemo } from './smartAdDemo';
@@ -8,6 +8,7 @@ import {
   DOWN_SCREENS,
   REVIEW_CRITERIA,
   PLAYOUT_SCHEDULER,
+  SCREENS,
   recoveryCounterPatch,
   scheduleTotals,
   screenById,
@@ -161,6 +162,30 @@ export async function simulate(scenario = 'outage') {
     const seed = await ensureSmartAdDemo();
     const isRecovery = String(scenario).endsWith('-recovery');
     const baseName = isRecovery ? scenario.slice(0, -'-recovery'.length) : scenario;
+
+    // Healthy fleet report: every screen WITHOUT an active incident sends a
+    // healthy heartbeat. Recovery-first correlations are heartbeat-only, so
+    // never-incident screens turn green in the fleet view WITHOUT creating
+    // Jira issues. Screens currently down are skipped, never falsely healed.
+    if (baseName === 'smartad-screens-healthy') {
+      const activeAssets = new Set(
+        ((await listIncidents().catch(() => [])) || [])
+          .filter((i) => i && i.state && i.state !== 'recovered')
+          .map((i) => i.assetId)
+      );
+      const results = [];
+      const skipped = [];
+      for (const screen of SCREENS) {
+        if (activeAssets.has(screen.id)) {
+          skipped.push(screen.id);
+          continue;
+        }
+        results.push(
+          await sendOne(withIds(screenEvent(screen.id, { recovered: true }), `smartad-${screen.id}-healthy`))
+        );
+      }
+      return { demo: true, company: 'SmartAd', scenario, seeded: seed.assets.length, reported: results.length, skipped, results };
+    }
 
     if (baseName === 'smartad-screens-down') {
       const results = [];

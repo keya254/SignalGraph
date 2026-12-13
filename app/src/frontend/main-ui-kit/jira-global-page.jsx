@@ -242,9 +242,11 @@ const Operations = () => {
             <Lozenge>{fleetCounts.unknown} no signal yet — unknown</Lozenge>
           </Inline>
           <Text>
-            Derived from each asset&apos;s own latest incident (active heartbeat incident = offline, other active incident =
-            degraded, fresh recovery signal = working). No signal is shown as unknown — it is not proof an asset is healthy.
-            See Monitored assets for the per-asset view.
+            Derived from each asset&apos;s own latest incident or healthy heartbeat (active heartbeat incident = offline,
+            other active incident = degraded, fresh recovery/healthy signal = working). Assets that have never sent a
+            signal (or whose last signal is over 24h old) stay unknown — that is honest, not healthy; connect real
+            monitoring heartbeats, or use the demo healthy-fleet report below, to bring them green. See Monitored
+            assets for the per-asset view.
           </Text>
         </Stack>
       ) : null}
@@ -320,6 +322,7 @@ const Operations = () => {
             buttons: [
               ['2 screens down (CBD + Airport Rd)', 'smartad-screens-down', 'primary'],
               ['Recover both screens', 'smartad-screens-down-recovery', 'default'],
+              ['Simulate healthy fleet report', 'smartad-screens-healthy', 'default'],
             ],
           },
           {

@@ -187,7 +187,15 @@ export async function getOverview(options = {}) {
     ),
   ]);
 
-  const fleet = deriveFleetHealth(assets, incidents);
+  const fleetHeartbeats = {};
+  await Promise.all(
+    (assets || []).map(async (asset) => {
+      if (!asset || !asset.externalId) return;
+      const hb = await repo.getAssetHeartbeat(asset.externalId).catch(() => null);
+      if (hb) fleetHeartbeats[asset.externalId] = hb;
+    })
+  );
+  const fleet = deriveFleetHealth(assets, incidents, Date.now(), fleetHeartbeats);
   // KPI aggregates cover ALL active incidents (not only the enriched top 6),
   // from the same bundles — totals stay exact with no extra reads.
   const businessImpact = deriveBusinessImpact(

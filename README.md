@@ -158,7 +158,18 @@ primary `#1868DB`, text `#172B4D`, surface `#F7F8F9`, critical `#C9372C`, warnin
   incidents' first→latest-signal durations. Availability and mean-time-to-detect are explicitly
   *not measured* (SignalGraph records incident signals, not continuous uptime) and are shown as such
   rather than estimated. Overview aggregates are visibility-filtered per issue in both resolvers, and
-  the monitored-assets payload never includes raw owner account IDs.
+  the monitored-assets payload never includes raw owner account IDs. The project-page overview also
+  carries an always-visible **operations graph** of every mapped asset (green working / amber degraded /
+  red offline / grey unknown, configured-dependency arrows, click a red/amber asset to open its
+  incident) and auto-refreshes silently (overview 15s, workspace 30s + manual Refresh) so fixes and new
+  signals appear without reloading. Approval-gated tasks whose 15-minute proposal expired can be
+  re-proposed from the workspace ("Create fresh proposal"); approvals dedupe by deterministic label
+  before creating anything, so re-proposing/re-approving never duplicates tasks or remediations.
+  Correlation is **episode-based**: a recovery closes an episode, and a newer failure afterwards files a
+  *new* incident (episode-scoped label) instead of reopening the recovered one (stale opens at/before
+  the recovery still collapse into the closed episode). Recovery-first healthy heartbeats are recorded
+  in an asset heartbeat registry (no Jira issue created) and turn assets green in the fleet view for
+  24h — the demo's "Simulate healthy fleet report" exercises exactly that path.
 
 ### Integrations-first onboarding
 

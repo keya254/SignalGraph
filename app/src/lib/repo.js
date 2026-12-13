@@ -155,6 +155,16 @@ export async function deleteAsset(externalId) {
   await kvs.delete(key.asset(externalId));
 }
 
+// Latest healthy heartbeat per asset (recovery-first events that never became
+// incidents). The fleet view reads this to show working assets green without
+// inventing incidents for assets that simply report in healthy.
+export async function putAssetHeartbeat(record) {
+  return put(key.assetHeartbeat(record.assetId), record);
+}
+export async function getAssetHeartbeat(externalId) {
+  return get(key.assetHeartbeat(externalId));
+}
+
 // Ensures an asset mapping exists (idempotent). Merges defaults into an existing
 // asset so newly added fields (e.g. impactedServices) can be seeded without wiping
 // values already stored.

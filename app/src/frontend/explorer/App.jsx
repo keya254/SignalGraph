@@ -817,11 +817,16 @@ function DetailsDrawer({ node, observations, onClose }) {
   );
 }
 
-function TaskPlan({ tasks, onApprove }) {
+function TaskPlan({ tasks, onApprove, onRepropose }) {
   if (!tasks || !tasks.length) {
     return <div style={{ fontSize: 13, color: palette.subtle }}>No follow-up tasks configured for this incident.</div>;
   }
   const statusLabel = { created: 'Created', 'pending-approval': 'Needs your approval', failed: 'Failed', skipped: 'Skipped' };
+  const proposalExpired = (task) =>
+    task.status === 'pending-approval' &&
+    (task.proposalStatus === 'expired' ||
+      task.proposalStatus === 'not_found' ||
+      (task.proposalExpiresAt && task.proposalStatus !== 'executed' && Date.now() > Date.parse(task.proposalExpiresAt)));
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       {tasks.map((task) => {
@@ -859,6 +864,13 @@ function TaskPlan({ tasks, onApprove }) {
               {task.skills && task.skills.length ? ` · ${task.skills.join(', ')}` : ''}
             </div>
             {task.rationale ? <div style={{ fontSize: 12, color: palette.subtle }}>{task.rationale}</div> : null}
+            {task.status === 'pending-approval' && proposalExpired(task) ? (
+              <div style={{ fontSize: 12, color: palette.danger, fontWeight: 600 }}>
+                Proposal expired{task.proposalExpiresAt ? ` (${fmtDate(task.proposalExpiresAt)})` : ''} — nothing was created. Create a fresh proposal, then approve it.
+              </div>
+            ) : task.status === 'pending-approval' && task.proposalExpiresAt ? (
+              <div style={{ fontSize: 12, color: palette.subtle }}>Proposal expires {fmtDate(task.proposalExpiresAt)} — approve before then, or re-propose.</div>
+            ) : null}
             {task.error ? <div style={{ fontSize: 12, color: palette.danger }}>{task.error}</div> : null}
             <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
               {task.status === 'created' && task.issueKey ? (
@@ -866,9 +878,14 @@ function TaskPlan({ tasks, onApprove }) {
                   Open {task.issueKey}
                 </button>
               ) : null}
-              {task.status === 'pending-approval' && task.proposalId ? (
+              {task.status === 'pending-approval' && task.proposalId && !proposalExpired(task) ? (
                 <button style={button(true)} onClick={() => onApprove(task)}>
                   Approve &amp; create
+                </button>
+              ) : null}
+              {task.status === 'pending-approval' && proposalExpired(task) && onRepropose ? (
+                <button style={button(true)} onClick={() => onRepropose(task)}>
+                  Create fresh proposal
                 </button>
               ) : null}
             </div>
@@ -884,12 +901,12 @@ function OverviewView({ notify, onOpenIncident }) {
   const [overview, setOverview] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     const res = await withTimeout(invoke('getOverview'), 25000, '__timeout__');
-    setLoading(false);
+    if (!silent) setLoading(false);
     if (res === '__timeout__') {
-      notify('Overview timed out loading — press Refresh.', 'error');
+      if (!silent) notify('Overview timed out loading — press Refresh.', 'error');
       return;
     }
     setOverview(res);
@@ -899,6 +916,15 @@ function OverviewView({ notify, onOpenIncident }) {
   loadRef.current = load;
   useEffect(() => {
     loadRef.current();
+  }, []);
+
+  // Silent auto-refresh so fleet/incident cards reflect new incoming signals
+  // and fixes without a manual reload (skipped while the tab is hidden).
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (!document.hidden) loadRef.current(true);
+    }, 15000);
+    return () => clearInterval(id);
   }, []);
 
   const openIncident = (keyName) => {
@@ -932,6 +958,57 @@ function OverviewView({ notify, onOpenIncident }) {
   const fleetCounts = overview && overview.fleet && overview.fleet.counts;
   const businessImpact = overview && overview.businessImpact;
   const monitoring = overview && overview.monitoring;
+
+  // Operations graph: every monitored asset, coloured by its own latest
+  // signal. Shown even with zero active incidents so the fleet picture is
+  // always there; red/amber nodes open their incident on click.
+  const fleetAssets = (overview && overview.fleet && overview.fleet.assets) || [];
+  const fleetNodeStyle = (status) => {
+    const colors = {
+      down: [palette.danger, '#FFECEA'],
+      degraded: ['#B65C02', '#FFFAE6'],
+      working: [palette.success, '#E6FCF3'],
+      unknown: ['#B3BAC5', palette.sunken],
+    }[status] || ['#B3BAC5', palette.sunken];
+    return {
+      width: 240,
+      padding: 10,
+      borderRadius: 8,
+      border: `1.5px solid ${colors[0]}`,
+      background: colors[1],
+      fontSize: 12,
+      lineHeight: 1.4,
+      fontWeight: 600,
+      color: palette.text,
+      whiteSpace: 'pre-wrap',
+    };
+  };
+  const fleetNodes = fleetAssets.map((a, idx) => ({
+    id: a.externalId,
+    position: { x: (idx % 6) * 270, y: Math.floor(idx / 6) * 120 },
+    data: {
+      label: `${a.location || a.externalId}\n${a.statusLabel}`,
+      meta: { health: a.status, incidentKey: a.incidentKey || null, externalId: a.externalId },
+    },
+    style: fleetNodeStyle(a.status),
+  }));
+  const fleetIdSet = new Set(fleetAssets.map((a) => a.externalId));
+  const fleetEdges = [];
+  fleetAssets.forEach((a) => {
+    (a.impactedServices || []).forEach((dst) => {
+      if (fleetIdSet.has(dst)) {
+        fleetEdges.push({
+          id: `${a.externalId}->${dst}`,
+          source: a.externalId,
+          target: dst,
+          type: 'smoothstep',
+          markerEnd: { type: 'arrowclosed', color: '#B3BAC5' },
+          style: { stroke: '#B3BAC5', strokeWidth: 1.5 },
+        });
+      }
+    });
+  });
+  const fleetGraphHeight = Math.max(300, Math.ceil(fleetAssets.length / 6) * 120 + 60);
 
   return (
     <div style={{ fontFamily: 'system-ui, sans-serif', color: palette.text, background: palette.sunken, minHeight: '100vh', padding: 20 }}>
@@ -1001,8 +1078,34 @@ function OverviewView({ notify, onOpenIncident }) {
                 <span>{dot('#B3BAC5')}<strong>{fleetCounts.unknown}</strong> no signal yet — unknown</span>
               </div>
               <div style={{ fontSize: 12, color: palette.subtle, marginTop: 6 }}>
-                Derived from each asset&apos;s own latest incident. No signal is unknown, not proof of health.
+                Derived from each asset&apos;s own latest incident or healthy heartbeat. Grey assets have never sent a
+                signal (or their last signal is over 24h old) — SignalGraph cannot call them healthy; connect real
+                monitoring heartbeats, or use the demo healthy-fleet report, to bring them green. This view
+                auto-refreshes as new signals arrive.
               </div>
+            </div>
+          ) : null}
+
+          {fleetCounts && fleetCounts.total > 0 ? (
+            <div style={{ ...card, borderRadius: 8, marginTop: 12 }}>
+              <h4 style={{ ...cardTitle, color: palette.text, textTransform: 'none', letterSpacing: 0, fontSize: 13 }}>Operations graph</h4>
+              <div style={{ fontSize: 12, color: palette.subtle, marginBottom: 8 }}>
+                All monitored assets by their own latest signal — green working, amber degraded, red offline, grey no
+                signal yet (unknown). Arrows are configured dependencies. Click a red/amber asset to open its incident.
+                Stays visible even when there are no active incidents.
+              </div>
+              <Suspense fallback={graphFallback(fleetGraphHeight)}>
+                <GraphCanvas
+                  nodes={fleetNodes}
+                  edges={fleetEdges}
+                  height={fleetGraphHeight}
+                  onNodeClick={(node) => {
+                    const meta = (node.data && node.data.meta) || {};
+                    if (meta.incidentKey) openIncident(meta.incidentKey);
+                    else notify(`${meta.externalId || node.id}: no active incident (${fleetAssets.find((a) => a.externalId === node.id)?.statusLabel || 'unknown'}).`, 'info');
+                  }}
+                />
+              </Suspense>
             </div>
           ) : null}
 
@@ -1105,24 +1208,27 @@ export default function App() {
   const [banner, setBanner] = useState(null);
   const notify = (text, kind = 'info', issueKey) => setBanner({ text, kind, issueKey: issueKey || null });
 
-  const loadIncidentContext = useCallback(async (key) => {
+  const loadIncidentContext = useCallback(async (key, { silent = false } = {}) => {
     if (!key) return null;
-    setError(null);
-    setData(null);
-    setSelected(null);
-    setWsTab('overview');
-    setSearch('');
+    if (!silent) {
+      setError(null);
+      setData(null);
+      setSelected(null);
+      setWsTab('overview');
+      setSearch('');
+    }
     setLoadingStage(`loading ${key} context…`);
     try {
       const result = await withTimeout(invoke('getIncidentContext', { issueKey: key }), 25000, '__timeout__');
       if (result === '__timeout__') {
-        setError(`Timed out after 25s loading ${key}. The app backend may be busy — please retry.`);
+        if (!silent) setError(`Timed out after 25s loading ${key}. The app backend may be busy — please retry.`);
         return null;
       }
+      setError(null);
       setData(result);
       return result;
     } catch (e) {
-      setError(`Failed to load ${key}: ${String(e)}`);
+      if (!silent) setError(`Failed to load ${key}: ${String(e)}`);
       return null;
     }
   }, []);
@@ -1209,6 +1315,17 @@ export default function App() {
 
   const edges = useMemo(() => (data && data.graph && data.graph.edges) || [], [data]);
 
+  // Silent refresh while a workspace is open so the graph, tasks and health
+  // reflect new incoming signals and fixes without a manual reload (and
+  // without blanking the current view on failure).
+  useEffect(() => {
+    if (mode !== 'workspace' || !issueKey) return undefined;
+    const id = setInterval(() => {
+      if (!document.hidden) loadIncidentContext(issueKey, { silent: true });
+    }, 30000);
+    return () => clearInterval(id);
+  }, [mode, issueKey, loadIncidentContext]);
+
   if (mode === 'detecting') {
     return (
       <div style={{ padding: 16, color: palette.subtle, fontFamily: 'system-ui', fontSize: 13 }}>
@@ -1222,7 +1339,16 @@ export default function App() {
         {error}
         {mode === 'workspace' ? (
           <div style={{ marginTop: 12 }}>
-            <button style={button(false)} onClick={backToOverview}>← All incidents</button>
+          <button
+            style={button(false)}
+            onClick={async () => {
+              const r = await loadIncidentContext(issueKey, { silent: true });
+              notify(r ? 'Refreshed — graph, tasks and evidence are current.' : 'Refresh failed — still showing the last loaded data.', r ? 'success' : 'error');
+            }}
+          >
+            ↻ Refresh
+          </button>
+          <button style={button(false)} onClick={backToOverview}>← All incidents</button>
           </div>
         ) : null}
       </div>
@@ -1291,13 +1417,43 @@ export default function App() {
     try {
       const r = await invoke('approveProposal', { proposalId: task.proposalId });
       if (r.ok) {
-        notify(`Created ${r.taskIssueKey || r.remediationIssueKey} for “${task.summary}”.`, 'success', r.taskIssueKey || r.remediationIssueKey);
+        const key = r.taskIssueKey || r.remediationIssueKey;
+        notify(
+          r.alreadyExisted
+            ? `Already existed: reused ${key} for “${task.summary}” — no duplicate created.`
+            : `Created ${key} for “${task.summary}”.`,
+          'success',
+          key
+        );
+        await reload();
+      } else if (r.error === 'expired' || r.error === 'not_pending') {
+        notify(`This proposal expired before anything was created for “${task.summary}”. Use “Create fresh proposal”, then approve it.`, 'error');
         await reload();
       } else {
         notify(`Approve failed: ${r.error}. Nothing was created for “${task.summary}”.`, 'error');
       }
     } catch (e) {
       notify(`Approve failed: ${e}`, 'error');
+    }
+  };
+
+  const reproposeTask = async (task) => {
+    try {
+      const r = await invoke('createTaskProposal', { issueKey, taskKey: task.templateKey });
+      if (r.ok && r.alreadyExisted) {
+        notify(`Found existing ${r.issueKey} for “${task.summary}” — linked it instead of creating a duplicate.`, 'success', r.issueKey);
+      } else if (r.ok && r.alreadyCreated) {
+        notify(`“${task.summary}” was already created as ${r.issueKey}.`, 'success', r.issueKey);
+      } else if (r.ok && r.alreadyExecuted) {
+        notify(`“${task.summary}” was already executed as ${r.issueKey}.`, 'success', r.issueKey);
+      } else if (r.ok && r.proposal) {
+        notify(`Fresh proposal created for “${task.summary}” (expires ${fmtDate(r.proposal.expiresAt)}). Now approve it to create the task.`, 'info');
+      } else {
+        notify(`Could not re-propose “${task.summary}”: ${(r && r.error) || 'unknown error'}`, 'error');
+      }
+      await reload();
+    } catch (e) {
+      notify(`Could not re-propose “${task.summary}”: ${e}`, 'error');
     }
   };
 
@@ -1355,6 +1511,15 @@ export default function App() {
           {incident && incident.severity ? (
             <span style={chip(`${incident.severity} priority`, palette.danger)}>{incident.severity} priority</span>
           ) : null}
+          <button
+            style={button(false)}
+            onClick={async () => {
+              const r = await loadIncidentContext(issueKey, { silent: true });
+              notify(r ? 'Refreshed — graph, tasks and evidence are current.' : 'Refresh failed — still showing the last loaded data.', r ? 'success' : 'error');
+            }}
+          >
+            ↻ Refresh
+          </button>
           <button style={button(false)} onClick={backToOverview}>← All incidents</button>
           <button style={button(false)} onClick={backToIssue}>Back to Jira issue</button>
         </span>
@@ -1501,7 +1666,7 @@ export default function App() {
           <div id="sg-tasks" style={{ scrollMarginTop: 12, padding: '12px 16px 16px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 360px), 1fr))', gap: 12, alignItems: 'start' }}>
             <div style={{ ...card, borderRadius: 8 }}>
               <Section title="Follow-up tasks" compact>
-                <TaskPlan tasks={data.tasks} onApprove={approveTask} />
+                <TaskPlan tasks={data.tasks} onApprove={approveTask} onRepropose={reproposeTask} />
               </Section>
             </div>
             <div style={{ ...card, borderRadius: 8 }}>
@@ -1587,7 +1752,7 @@ export default function App() {
           </Section>
           <div id="sg-tasks" style={{ scrollMarginTop: 12 }}>
             <Section title="Follow-up tasks">
-              <TaskPlan tasks={data.tasks} onApprove={approveTask} />
+              <TaskPlan tasks={data.tasks} onApprove={approveTask} onRepropose={reproposeTask} />
             </Section>
           </div>
           <Section title="Approvals">
