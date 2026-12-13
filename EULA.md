@@ -4,7 +4,7 @@
 > choose governing law, and align liability caps with your pricing/support commitments.
 
 This End User License Agreement ("Agreement") is between you (the customer organisation
-installing SignalGraph) and [OWNER: legal entity / publisher] ("we"), for the SignalGraph
+installing SignalGraph) and Brian Keya ("we"), for the SignalGraph
 Atlassian Marketplace app (the "App").
 
 ## 1. What you get
@@ -68,4 +68,4 @@ by nature should survive (liability, governing law) survive termination.
 
 ## 8. Governing law
 
-[OWNER: jurisdiction]. Contact: [OWNER: legal contact email].
+[OWNER: jurisdiction]. Contact: brianosiemokeya@gmail.com.

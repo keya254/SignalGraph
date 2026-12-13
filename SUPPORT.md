@@ -5,7 +5,8 @@
 
 ## Get help
 
-- **Support email:** [OWNER: support email]
+- **Support email:** brianosiemokeya@gmail.com
+- **Website:** https://www.briankeya.tech
 - **Documentation:** `README.md` (setup, architecture, security model, gateway quick start),
   `SUBMISSION.md` (release pack, scope justifications, data flow)
 - **In-product guidance:** Apps → SignalGraph → **Integrations** (copy-ready Alertmanager /
@@ -23,9 +24,9 @@
 
 ## Security reports
 
-[OWNER: security contact email / disclosure policy — e.g. "report suspected vulnerabilities
-privately; do not open public issues"]. Rotate any source secret immediately if you suspect
-exposure (Integrations tab → Rotate), then notify us.
+Report suspected vulnerabilities privately to brianosiemokeya@gmail.com — do not open public
+issues with exploit details. Rotate any source secret immediately if you suspect exposure
+(Integrations tab → Rotate), then notify us.
 
 ## Response targets
 

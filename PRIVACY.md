@@ -5,8 +5,8 @@
 > confirm the repository is public if it is linked from the listing, and have this reviewed
 > against your obligations. This draft describes only what the app actually does today.
 
-**Controller:** [OWNER: legal entity / publisher name]
-**Contact:** [OWNER: privacy contact email]
+**Controller:** Brian Keya
+**Contact:** brianosiemokeya@gmail.com
 **Last reviewed:** 2026-12-13
 
 ## What SignalGraph is
@@ -70,4 +70,4 @@ Report vulnerabilities via `SUPPORT.md`.
 ## Your choices
 
 Install, configure, export (via Jira issues and in-product records), or uninstall at any time.
-Questions or deletion requests beyond in-product controls: [OWNER: privacy contact email].
+Questions or deletion requests beyond in-product controls: brianosiemokeya@gmail.com.

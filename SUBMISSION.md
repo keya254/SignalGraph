@@ -136,7 +136,7 @@ the owner's go/no-go. The owner controls the actual upload and publication.
 - **Categories:** Monitoring, Incident management, Developer tools
 - **Supported products:** Jira Cloud
 - **Pricing:** undecided — owner must choose free vs paid before submission (see Packaging notes below)
-- **Support:** add a support email/URL before submission
+- **Support:** brianosiemokeya@gmail.com · www.briankeya.tech (owner details filled in 2026-12-13; retention/pricing/governing-law placeholders remain in PRIVACY/EULA)
 - **Docs:** repository `README.md` + in-product **Integrations** (sources, copy-ready provider snippets, service mappings incl. bulk JSON import) and **Automations** (routing rules) tabs
 
 ### Permissions / scope justification

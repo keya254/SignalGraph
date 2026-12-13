@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SignalGraph — From signal to context. From context to action.</title>
+<style>
+  :root {
+    --bg:#0b1220; --panel:#121c30; --line:#243355; --text:#e8eefc; --muted:#93a4c7;
+    --blue:#4da3ff; --brand:#1868db; --green:#3ddc97; --amber:#ffc357; --red:#ff6b5e; --purple:#a78bfa;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior:smooth; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: radial-gradient(1200px 620px at 50% -10%, #16263f 0%, var(--bg) 60%); color: var(--text); }
+  .wrap { max-width:1180px; margin:0 auto; padding:0 28px 56px; }
+  header { display:flex; align-items:center; gap:12px; padding:20px 0 8px; }
+  .logo { width:44px; height:44px; flex:0 0 auto; }
+  .brand-name { font-size:21px; font-weight:800; letter-spacing:.01em; }
+  .brand-tag { font-size:12px; color:var(--muted); }
+  header .head-cta { margin-left:auto; display:flex; gap:8px; flex-wrap:wrap; }
+  a.btn { display:inline-block; padding:10px 18px; border-radius:9px; border:1px solid var(--line); background:var(--panel); color:var(--text); text-decoration:none; font-size:14px; font-weight:600; transition: transform .08s ease, border-color .15s; }
+  a.btn:hover { border-color: var(--blue); }
+  a.btn:active { transform: translateY(2px) scale(.98); }
+  a.btn.primary { background: var(--brand); border-color: var(--brand); color:#fff; font-size:15px; padding:13px 22px; }
+  a.btn.primary:hover { background:#2f7de1; }
+
+  .hero { padding:34px 0 8px; display:grid; grid-template-columns: 1.15fr .85fr; gap:36px; align-items:center; }
+  @media (max-width: 880px) { .hero { grid-template-columns:1fr; } }
+  .eyebrow { font-size:12px; font-weight:800; letter-spacing:.18em; color:var(--blue); text-transform:uppercase; margin:0 0 14px; }
+  h1 { font-size:44px; line-height:1.08; margin:0 0 16px; letter-spacing:-.01em; }
+  h1 .accent { color:var(--blue); }
+  .lede { font-size:18px; line-height:1.55; color:#c6d4f2; margin:0 0 24px; max-width:560px; }
+  .hero-ctas { display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
+  .hero-note { font-size:13px; color:var(--muted); margin-top:12px; }
+
+  .flow { background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:22px; }
+  .flow h3 { margin:0 0 14px; font-size:12px; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); }
+  .flow-step { display:flex; align-items:center; gap:12px; padding:9px 0; }
+  .flow-step + .flow-step { border-top:1px solid #1b2947; }
+  .flow-num { width:28px; height:28px; flex:0 0 auto; border-radius:50%; background:var(--brand); color:#fff; display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:800; }
+  .flow-step strong { display:block; font-size:15px; }
+  .flow-step span { font-size:13px; color:var(--muted); }
+
+  .pillars { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:16px; margin-top:40px; }
+  .pillar { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:20px 22px; }
+  .pillar .n { font-size:12px; font-weight:800; letter-spacing:.14em; color:var(--blue); }
+  .pillar h3 { margin:8px 0 8px; font-size:18px; }
+  .pillar p { margin:0; color:#c6d4f2; line-height:1.55; font-size:14px; }
+
+  .stats { display:flex; flex-wrap:wrap; gap:12px; margin-top:26px; }
+  .stat { flex:1 1 200px; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px 18px; }
+  .stat strong { display:block; font-size:20px; }
+  .stat span { font-size:13px; color:var(--muted); }
+
+  .presenter { margin-top:36px; background:linear-gradient(135deg,#12233f,#0e1626); border:1px solid var(--line); border-radius:16px; padding:22px 26px; display:flex; flex-wrap:wrap; gap:18px; align-items:center; }
+  .avatar { width:58px; height:58px; border-radius:50%; background:var(--brand); color:#fff; display:flex; align-items:center; justify-content:center; font-size:21px; font-weight:800; flex:0 0 auto; }
+  .presenter .who strong { font-size:19px; display:block; }
+  .presenter .who span { color:var(--muted); font-size:14px; }
+  .presenter .links { margin-left:auto; display:flex; gap:10px; flex-wrap:wrap; }
+  footer { margin-top:28px; color:var(--muted); font-size:12px; display:flex; flex-wrap:wrap; gap:8px 20px; }
+  footer a { color:var(--blue); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <svg class="logo" viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="92" fill="#172b4d"/><polyline points="82,379 194,297 276,338 369,174 440,133" fill="none" stroke="#5ca3ff" stroke-width="26" stroke-linejoin="round" stroke-linecap="round"/><circle cx="82" cy="379" r="30" fill="#fff"/><circle cx="194" cy="297" r="30" fill="#fff"/><circle cx="276" cy="338" r="30" fill="#fff"/><circle cx="369" cy="174" r="30" fill="#fff"/><circle cx="440" cy="133" r="30" fill="#fff"/><circle cx="82" cy="379" r="12" fill="#1868db"/><circle cx="194" cy="297" r="12" fill="#1868db"/><circle cx="276" cy="338" r="12" fill="#1868db"/><circle cx="369" cy="174" r="12" fill="#1868db"/><circle cx="440" cy="133" r="12" fill="#1868db"/></svg>
+    <div>
+      <div class="brand-name">SignalGraph</div>
+      <div class="brand-tag">From signal to context. From context to action.</div>
+    </div>
+    <div class="head-cta">
+      <a class="btn" href="#how">How it works</a>
+      <a class="btn primary" href="smartad-simulator.html">Start the live demo →</a>
+    </div>
+  </header>
+
+  <section class="hero">
+    <div>
+      <p class="eyebrow">SignalGraph · Jira Cloud App</p>
+      <h1>Your monitoring says something broke. <span class="accent">SignalGraph tells you what it means — and what to do next.</span></h1>
+      <p class="lede">Existing tools — Prometheus, Grafana, your apps, IoT hardware — raise alerts. SignalGraph sits above them: it correlates each real problem into one accountable Jira incident, explains the business impact in plain language, assigns the right people with guided tasks, and only closes when monitoring proves the service is back.</p>
+      <div class="hero-ctas">
+        <a class="btn primary" href="smartad-simulator.html">▶ Start the live demo</a>
+        <a class="btn" href="#how">How it works ↓</a>
+      </div>
+      <p class="hero-note">Live demo ahead: 20 billboard screens in Nairobi go down — watch detection, customer drafts, approvals and verified recovery happen in seconds.</p>
+    </div>
+    <div class="flow" id="how">
+      <h3>How it works</h3>
+      <div class="flow-step"><span class="flow-num">1</span><div><strong>Signal arrives</strong><span>Alertmanager, Grafana, signed API events, or IoT gateways — authenticated before anything is trusted.</span></div></div>
+      <div class="flow-step"><span class="flow-num">2</span><div><strong>Correlate, don't duplicate</strong><span>Retries never double-count; 30 alerts from one outage become one incident, not thirty tickets.</span></div></div>
+      <div class="flow-step"><span class="flow-num">3</span><div><strong>One Jira incident, with context</strong><span>Owner, team, runbook, affected customers and quantified impact — facts vs hypotheses clearly separated.</span></div></div>
+      <div class="flow-step"><span class="flow-num">4</span><div><strong>Humans approve, tasks execute</strong><span>Guided follow-ups with rich instructions; customer-facing actions wait for human approval. Duplicates are impossible by design.</span></div></div>
+      <div class="flow-step"><span class="flow-num">5</span><div><strong>Verified recovery closes it</strong><span>Monitoring confirms the service is up → incident and technical tasks auto-close. A later failure files a fresh incident.</span></div></div>
+    </div>
+  </section>
+
+  <section class="pillars">
+    <div class="pillar"><div class="n">01 · CONNECT</div><h3>Keep the tools you already have</h3><p>No rip-and-replace, no agents on every app. Point your existing monitoring, CI and hardware at SignalGraph with copy-ready webhook/API setup — or run the optional self-hosted gateway for private networks.</p></div>
+    <div class="pillar"><div class="n">02 · UNDERSTAND</div><h3>Business impact, not just alerts</h3><p>Every incident shows what's affected downstream, which customers and revenue are at risk, and evidence with provenance — so teams act on meaning, not noise. Unknowns are labelled unknown, never guessed.</p></div>
+    <div class="pillar"><div class="n">03 · ACT SAFELY</div><h3>Guided response, human in control</h3><p>Right-sized tasks land in Jira with instructions, owners and SLAs. Anything customer-facing needs approval first. Recovery is verified by monitoring before anything closes — no premature "Done".</p></div>
+  </section>
+
+  <div class="stats">
+    <div class="stat"><strong>1 incident</strong><span>per real problem — deduped &amp; correlated</span></div>
+    <div class="stat"><strong>480 plays · KES 713k</strong><span>demo scenario: exact customer impact in seconds</span></div>
+    <div class="stat"><strong>0 duplicates</strong><span>deterministic labels check before anything is created</span></div>
+    <div class="stat"><strong>Verified close</strong><span>auto-closes only when monitoring proves recovery</span></div>
+  </div>
+
+  <section class="presenter">
+    <div class="avatar" aria-hidden="true">BK</div>
+    <div class="who">
+      <strong>Brian Keya</strong>
+      <span>Builder of SignalGraph — connecting operational signals to accountable action in Jira.</span>
+    </div>
+    <div class="links">
+      <a class="btn" href="mailto:brianosiemokeya@gmail.com">brianosiemokeya@gmail.com</a>
+      <a class="btn" href="https://www.briankeya.tech" target="_blank" rel="noopener">www.briankeya.tech ↗</a>
+      <a class="btn primary" href="smartad-simulator.html">Start the live demo →</a>
+    </div>
+  </section>
+
+  <footer>
+    <span>SignalGraph for Jira Cloud · Built on Atlassian Forge</span>
+    <span>Demo data on this page is synthetic (SmartAd Media, Nairobi).</span>
+    <span><a href="https://www.briankeya.tech" target="_blank" rel="noopener">briankeya.tech</a></span>
+  </footer>
+</div>
+</body>
+</html>
