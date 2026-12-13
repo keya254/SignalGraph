@@ -91,6 +91,8 @@ export async function trigger(event) {
       state: i.state,
       severity: i.severity,
       triage: i.triage,
+      summary: i.summary || null,
+      lastSeen: i.lastSeen || null,
       occurrenceCount: i.occurrenceCount,
     }));
   } catch (e) {

@@ -119,10 +119,12 @@ Flow (Vite), Atlassian UI Kit, Zod, native `rovo:agent` + `action`.
 Status: core app, SmartAd demo, provider adapters, full-page workspace, routing rules, follow-up
 tasks, gateway reliability and group assignment are implemented and deploy-verified. Live validation
 done for: real Alertmanager (`AQF-65`), Grafana-signed payload (`AQF-72`), gateway→live Forge
-(`AQF-43`), and install/upgrade/uninstall on a second site (`sgraph`, same org). **Do not
-upload/submit yet.** Pending: authenticated browser pass + screenshots, a separate-tenant (different
-org) clean install, final privacy/EULA/DPA/support assets, and the owner's go/no-go. The owner
-controls the actual upload and publication.
+(`AQF-43`), and install/upgrade/uninstall on a second site (`sgraph`, same org — re-verified
+2026-12-13 including uninstall-wipes-storage). Privacy/EULA/support drafts and demo listing assets
+(icon + control-room screenshots) are prepared. **Do not upload/submit yet.** Remaining: owner
+authenticated browser pass + Jira-UI screenshots, separate-tenant (different org) clean install,
+owner review/completion of the legal/support drafts (placeholders marked), pricing decision, and
+the owner's go/no-go. The owner controls the actual upload and publication.
 
 ### Draft listing copy
 
@@ -176,21 +178,29 @@ headers, logs, telemetry and secrets are not stored as incident evidence.
 
 - Source/mapping records, inbox events, correlations, incidents, evidence, proposals, tasks and audit
   entries live in Forge app storage (KVS).
-- Admins can revoke sources and remove mappings in-product. Uninstall/upgrade data lifecycle and
-  deletion must be verified on a clean tenant before release; document the observed behavior.
-- Monitor evidence is bounded and redacted; dead-letter files are gateway-local only.
+- Admins can revoke sources and remove mappings in-product. **Uninstall data lifecycle verified
+  empirically (2026-12-13, test site `sgraph`):** fresh install starts empty; a simulated incident
+  (MOBL-17) was created; after uninstalling Jira+Confluence and reinstalling, app storage was empty
+  again (Forge wipes app data on uninstall). Jira issues created by the app remain in the tenant's
+  Jira as ordinary issues. Separate-org confirmation still pending (same-org second site done twice).
+- Monitor evidence is bounded and redacted; dead-letter files are gateway-local only. See `PRIVACY.md`.
 
 ### Screenshots / listing assets to capture
 
-1. Operations dashboard with the SmartAd demo buttons and live incidents.
-2. Compact Jira issue panel with **Open full incident**.
-3. Full-page workspace: graph fit to viewport + demo scope banner.
-4. Node details drawer showing health/provenance/freshness/observations.
-5. Follow-up tasks with an approval-gated task.
-6. Automations (routing rules) admin editor.
-7. Integrations admin tab (provider selector, intake URLs, copy-ready snippets, delivery health).
-8. Rovo agent answer citing evidence.
+1. Operations dashboard (global page Overview: KPI tiles, fleet health, compact incident cards). **[owner capture]**
+2. Compact Jira issue panel with **Open full incident**. **[owner capture]**
+3. Full-page workspace: Overview (briefing facts vs possible causes, business impact, decision
+   required) + Impact graph fit to viewport. **[owner capture]**
+4. Node details drawer showing health/provenance/freshness/observations. **[owner capture]**
+5. Follow-up tasks with an approval-gated task + ad-hoc remediation card. **[owner capture]**
+6. Automations (routing rules) admin editor. **[owner capture]**
+7. Integrations admin tab (provider selector, intake URLs, copy-ready snippets, delivery health). **[owner capture]**
+8. Rovo agent answer citing evidence (action verified live via diagnostics; chat UI capture pending). **[owner capture]**
 9. Optional gateway quick start (Docker Compose).
+10. Demo control room (`demo/smartad-simulator.html`): billboard wall, PC campaign-app mock,
+    customer-communications drafts — **captured headlessly 2026-12-13** in `listing/screenshots/`
+    (`demo-billboard-wall.png`, `demo-pc-and-comms.png`, `demo-incidents.png`); app icon in
+    `listing/icon-512.png` (+256/128). See `listing/README.md` for the remaining owner captures.
 
 Also prepare: listing icon/logo, support contact, privacy policy, EULA/terms, DPA (if applicable),
 data-retention/flow disclosure, and scope justifications above.
@@ -227,11 +237,11 @@ There is no `forge package` command; a Forge Marketplace version is produced fro
 - [x] Signed gateway delivery to live Forge (`AQF-43`); gateway dead-letter/spool tested locally.
 - [x] Routing rules + linked tasks + approval-gated task + duplicate reuse verified (SmartAd `SMAD-1`/`SMAD-4` screen incidents and follow-up tasks; recovery all-clear verified).
 - [x] Group/watcher/skill assignment verified; optional availability-provider hook unit-tested.
-- [ ] Authenticated browser pass: full-page workspace, routing admin, Rovo, keyboard/list view.
-- [ ] Screenshot/listing asset capture (requires the authenticated browser session).
-- [ ] Separate-org clean install + documented data deletion/retention behavior.
-- [ ] Final privacy policy/EULA/DPA/support contact review by owner.
-- [ ] Confirm no secrets/customer payloads appear in logs or listing assets.
+- [ ] Authenticated browser pass: full-page workspace, routing admin, Rovo, keyboard/list view — payloads/APIs verified live throughout (incl. Rovo action 2026-12-13); owner browser pass still required.
+- [x] Demo-page screenshots + app icon captured (`listing/`); Jira-UI screenshots still owner captures (headless blocked by running Chrome profile lock — see `listing/README.md` checklist).
+- [ ] Separate-org clean install (owner action: needs a second Atlassian organisation). Same-org lifecycle re-verified 2026-12-13 on `sgraph`: fresh install empty → incident created (MOBL-17) → uninstall both products → reinstall starts empty (Forge wipes app storage; Jira issues remain in tenant).
+- [x] Privacy/EULA/support drafts written from actual data handling (`PRIVACY.md`, `EULA.md`, `SUPPORT.md`) — **owner must review + fill [OWNER:] placeholders** (entity, contacts, retention commitments, governing law, pricing).
+- [x] Confirm no secrets/customer payloads appear in logs or listing assets (diagnostics secret stripped + env-gated v6.41.0; screenshots contain demo data only).
 
 ### Privacy / data handling draft (owner must review)
 
@@ -262,13 +272,13 @@ There is no `forge package` command; a Forge Marketplace version is produced fro
 |---|---|
 | Core intake/correlation/routing/dashboard/approvals | done, live dev verified |
 | Provider adapters (Alertmanager/Grafana) | done: real Alertmanager `AQF-65`; Grafana protocol `AQF-72` |
-| Full-page workspace | deployed + payload verified; authenticated browser pass pending |
+| Full-page workspace | deployed + payload verified; authenticated browser pass pending (owner) |
 | SmartAd demo + routing rules + follow-up tasks | done, live dev verified; per-screen ad schedules, recovery all-clear tasks |
 | Gateway reliability/security | done; gateway→live Forge `AQF-43`; dead-letter replay CLI implemented + unit/local-stub tested, live-entry replay unexercised |
-| Clean-tenant install/upgrade/uninstall | done on second site (same org); separate-org + data-deletion confirmation pending |
+| Clean-tenant install/upgrade/uninstall | done on second site (same org) incl. 2026-12-13 uninstall-wipes-storage re-verification; separate-org pending (owner) |
 | Task failure/concurrency harness | pure planner/executor tests; Forge-runtime/Jira integration harness pending |
 | Availability | optional provider hook + round-robin; no on-call provider live-validated |
-| Listing/privacy/EULA/support/screenshots | draft only |
+| Listing/privacy/EULA/support/screenshots | drafts + icon + demo screenshots done (`PRIVACY.md`/`EULA.md`/`SUPPORT.md`/`listing/`); owner review, Jira-UI screenshots, pricing decision pending |
 | Owner go/no-go | pending |
 
 Do not call the app Marketplace-ready until every pending gate is complete.
