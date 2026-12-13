@@ -13,7 +13,10 @@
   html { scroll-behavior:smooth; scroll-snap-type:y proximity; }
   body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: radial-gradient(1200px 620px at 50% -10%, #16263f 0%, var(--bg) 60%); color: var(--text); }
   .wrap { max-width:1220px; margin:0 auto; padding:0 28px; }
-  .slide { min-height:94vh; display:flex; flex-direction:column; justify-content:center; padding:44px 0; scroll-snap-align:start; }
+  .slide { min-height:94vh; display:flex; flex-direction:column; justify-content:center; padding:44px 0; scroll-snap-align:start; position:relative; overflow:hidden; isolation:isolate; }
+  .slide-bg { position:absolute; inset:-14% 0; background-size:cover; background-position:center; z-index:0; will-change:transform; }
+  .slide::after { content:""; position:absolute; inset:0; z-index:0; background:linear-gradient(180deg, rgba(5,10,22,.58), rgba(5,10,22,.40) 45%, rgba(5,10,22,.66)); pointer-events:none; }
+  .slide > *:not(.slide-bg) { position:relative; z-index:1; }
   .kicker { font-size:12px; font-weight:800; letter-spacing:.2em; color:var(--blue); text-transform:uppercase; margin:0 0 16px; }
   h1 { font-size:64px; line-height:1.04; margin:0 0 18px; letter-spacing:-.015em; }
   h1 .accent { color:var(--blue); }
@@ -92,6 +95,7 @@
 
   <!-- 1 · TITLE -->
   <section class="slide" id="s1">
+    <div class="slide-bg" style="background-image:url(../listing/slide-bg/slide1.jpg)" aria-hidden="true"></div>
     <div style="display:flex;align-items:center;gap:16px;margin-bottom:34px">
       <img src="../listing/icon-512.png" alt="SignalGraph icon" style="width:72px;height:72px;border-radius:16px" />
       <div>
@@ -107,6 +111,7 @@
 
   <!-- 2 · THE PROBLEM -->
   <section class="slide" id="s2">
+    <div class="slide-bg" style="background-image:url(../listing/slide-bg/slide2.jpg)" aria-hidden="true"></div>
     <p class="kicker">The problem today</p>
     <h2>30 alerts. One outage.<br />Thirty tickets.</h2>
     <div class="funnel">
@@ -126,6 +131,7 @@
 
   <!-- 3 · HOW IT WORKS -->
   <section class="slide" id="s3">
+    <div class="slide-bg" style="background-image:url(../listing/slide-bg/slide3.jpg)" aria-hidden="true"></div>
     <p class="kicker">How it works</p>
     <h2>Signal in. <span style="color:var(--blue)">Accountable action</span> out.</h2>
     <div class="steps">
@@ -140,6 +146,7 @@
 
   <!-- 4 · BILLBOARD WALL -->
   <section class="slide" id="s4">
+    <div class="slide-bg" style="background-image:url(../listing/slide-bg/slide4.jpg)" aria-hidden="true"></div>
     <p class="kicker">Live demo · Nairobi</p>
     <h2>20 screens. Two go dark.</h2>
     <div class="frame" style="margin-top:20px">
@@ -150,6 +157,7 @@
 
   <!-- 5 · IMPACT CHART -->
   <section class="slide" id="s5">
+    <div class="slide-bg" style="background-image:url(../listing/slide-bg/slide5.jpg)" aria-hidden="true"></div>
     <p class="kicker">Business impact, quantified</p>
     <h2>Exactly which ads stopped — and what they're worth.</h2>
     <div class="chart" aria-label="Booked plays today per campaign on the two down screens">
@@ -170,6 +178,7 @@
 
   <!-- 6 · COMPARISON TABLE -->
   <section class="slide" id="s6">
+    <div class="slide-bg" style="background-image:url(../listing/slide-bg/slide6.jpg)" aria-hidden="true"></div>
     <p class="kicker">Why teams switch</p>
     <h2>Alerts alone vs <span style="color:var(--blue)">SignalGraph</span></h2>
     <table class="compare">
@@ -186,6 +195,7 @@
 
   <!-- 7 · APP + COMMS -->
   <section class="slide" id="s7">
+    <div class="slide-bg" style="background-image:url(../listing/slide-bg/slide7.jpg)" aria-hidden="true"></div>
     <p class="kicker">Apps &amp; customers included</p>
     <h2>Software down? Same flow.</h2>
     <div class="frame" style="margin-top:20px">
@@ -196,6 +206,7 @@
 
   <!-- 8 · CLOSING -->
   <section class="slide closing">
+    <div class="slide-bg" style="background-image:url(../listing/slide-bg/slide8.jpg)" aria-hidden="true"></div>
     <p class="kicker">SignalGraph</p>
     <div class="tagline">From signal to context.<br />From context to <span style="color:var(--blue)">action</span>.</div>
     <div class="presenter">
@@ -212,5 +223,30 @@
   </section>
 
 </div>
+<script>
+  // Gentle parallax: each slide background drifts slower than its content.
+  // Disabled for reduced-motion users; backgrounds are inset -14% so the
+  // ±offset never exposes an edge.
+  (function () {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var layers = Array.prototype.slice.call(document.querySelectorAll('.slide-bg'));
+    if (!layers.length) return;
+    var ticking = false;
+    function update() {
+      ticking = false;
+      var vh = window.innerHeight;
+      layers.forEach(function (bg) {
+        var r = bg.parentElement.getBoundingClientRect();
+        if (r.bottom < -100 || r.top > vh + 100) return;
+        var offset = (r.top + r.height / 2 - vh / 2) * -0.12;
+        bg.style.transform = 'translate3d(0,' + offset.toFixed(1) + 'px,0)';
+      });
+    }
+    function request() { if (!ticking) { ticking = true; requestAnimationFrame(update); } }
+    window.addEventListener('scroll', request, { passive: true });
+    window.addEventListener('resize', request);
+    update();
+  })();
+</script>
 </body>
 </html>
