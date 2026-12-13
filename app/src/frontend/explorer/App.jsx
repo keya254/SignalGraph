@@ -906,6 +906,7 @@ function TaskPlan({ tasks, onApprove, onRepropose, incidentState }) {
 function OverviewView({ notify, onOpenIncident }) {
   const [overview, setOverview] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [lastUpdated, setLastUpdated] = useState(null);
 
   const load = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
@@ -916,6 +917,7 @@ function OverviewView({ notify, onOpenIncident }) {
       return;
     }
     setOverview(res);
+    setLastUpdated(new Date());
   }, [notify]);
 
   const loadRef = useRef(load);
@@ -1030,7 +1032,12 @@ function OverviewView({ notify, onOpenIncident }) {
           ) : monitoring ? (
             <span style={chip('none', palette.warning)}>No monitoring source configured</span>
           ) : null}
-          <button style={button(false)} onClick={load} disabled={loading}>{loading ? 'Refreshing…' : '↻ Refresh'}</button>
+          {lastUpdated ? (
+            <span style={{ fontSize: 12, color: palette.subtle }}>
+              <span aria-hidden style={{ color: palette.success }}>●</span> Live — updated {lastUpdated.toLocaleTimeString()} · auto-refreshes 15s
+            </span>
+          ) : null}
+          <button style={button(false)} onClick={() => load()} disabled={loading}>{loading ? 'Refreshing…' : '↻ Refresh'}</button>
         </span>
       </div>
       <div style={{ color: palette.subtle, fontSize: 13, marginTop: 8 }}>
@@ -1039,7 +1046,19 @@ function OverviewView({ notify, onOpenIncident }) {
       </div>
 
       {loading && !overview ? (
-        <div style={{ marginTop: 20, color: palette.subtle, fontSize: 13 }}>Loading overview…</div>
+        <>
+          <style>{`@keyframes sgPulse { 0%,100% { opacity: .45; } 50% { opacity: 1; } }`}</style>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: 12, marginTop: 14 }} aria-busy="true">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} style={{ ...card, borderRadius: 8, animation: 'sgPulse 1.2s ease-in-out infinite' }}>
+                <div style={{ height: 12, width: '55%', borderRadius: 6, background: palette.border, marginBottom: 10 }} />
+                <div style={{ height: 26, width: '35%', borderRadius: 6, background: palette.border, marginBottom: 10 }} />
+                <div style={{ height: 12, width: '75%', borderRadius: 6, background: palette.border }} />
+              </div>
+            ))}
+          </div>
+          <div style={{ marginTop: 12, color: palette.subtle, fontSize: 13 }}>Loading overview…</div>
+        </>
       ) : overview ? (
         <>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: 12, marginTop: 14 }}>
@@ -1212,6 +1231,7 @@ export default function App() {
   const [proposal, setProposal] = useState(null);
   const [loadingStage, setLoadingStage] = useState('starting');
   const [banner, setBanner] = useState(null);
+  const [lastRefreshedAt, setLastRefreshedAt] = useState(null);
   const notify = (text, kind = 'info', issueKey) => setBanner({ text, kind, issueKey: issueKey || null });
 
   const loadIncidentContext = useCallback(async (key, { silent = false } = {}) => {
@@ -1232,6 +1252,7 @@ export default function App() {
       }
       setError(null);
       setData(result);
+      setLastRefreshedAt(new Date());
       return result;
     } catch (e) {
       if (!silent) setError(`Failed to load ${key}: ${String(e)}`);
@@ -1373,7 +1394,20 @@ export default function App() {
     );
   }
   if (!data) {
-    return <div style={{ padding: 16, color: palette.subtle, fontFamily: 'system-ui' }}>Loading incident context...</div>;
+    return (
+      <div style={{ padding: 16, fontFamily: 'system-ui', background: palette.sunken, minHeight: '100vh' }}>
+        <style>{`@keyframes sgPulse { 0%,100% { opacity: .45; } 50% { opacity: 1; } }`}</style>
+        <div aria-busy="true">
+          <div style={{ ...card, borderRadius: 8, animation: 'sgPulse 1.2s ease-in-out infinite', marginBottom: 12 }}>
+            <div style={{ height: 14, width: '30%', borderRadius: 6, background: palette.border, marginBottom: 10 }} />
+            <div style={{ height: 22, width: '55%', borderRadius: 6, background: palette.border, marginBottom: 10 }} />
+            <div style={{ height: 12, width: '40%', borderRadius: 6, background: palette.border }} />
+          </div>
+          <div style={{ ...card, borderRadius: 8, animation: 'sgPulse 1.2s ease-in-out infinite', height: 220 }} />
+        </div>
+        <div style={{ marginTop: 12, color: palette.subtle, fontFamily: 'system-ui', fontSize: 13 }}>Loading incident context…</div>
+      </div>
+    );
   }
   if (data.forbidden || data.graphStatus === 'forbidden') {
     return (
@@ -1516,6 +1550,11 @@ export default function App() {
         <span style={{ marginLeft: 'auto', display: 'inline-flex', gap: 8, alignItems: 'center' }}>
           {incident && incident.severity ? (
             <span style={chip(`${incident.severity} priority`, palette.danger)}>{incident.severity} priority</span>
+          ) : null}
+          {lastRefreshedAt ? (
+            <span style={{ fontSize: 12, color: palette.subtle }}>
+              <span aria-hidden style={{ color: palette.success }}>●</span> Live — updated {lastRefreshedAt.toLocaleTimeString()} · auto-refreshes 30s
+            </span>
           ) : null}
           <button
             style={button(false)}

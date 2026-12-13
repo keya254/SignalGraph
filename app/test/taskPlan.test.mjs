@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { planTaskExecutions, runTaskPlan } from '../src/lib/taskPlan.mjs';
+import { planTaskExecutions, runTaskPlan, shouldAutoCloseTaskOnRecovery } from '../src/lib/taskPlan.mjs';
 
 const templates = [
   { key: 'a', summary: 'A' },
@@ -75,4 +75,14 @@ test('replanning the same completed work is idempotent', () => {
   const second = planTaskExecutions({ templates, existingTasks: existing, projectKey: 'AQF' });
   assert.equal(first.filter((x) => x.action !== 'skip').length, 2);
   assert.equal(second.filter((x) => x.action !== 'skip').length, 0);
+});
+
+test('auto-close on recovery: technical tasks yes, comms and recovery-only work no', () => {
+  assert.equal(shouldAutoCloseTaskOnRecovery({ templateKey: 'restore-screen', issueKey: 'SMAD-2' }), true);
+  assert.equal(shouldAutoCloseTaskOnRecovery({ templateKey: 'verify-proof-of-play', issueKey: 'SMAD-3' }), true);
+  assert.equal(shouldAutoCloseTaskOnRecovery({ templateKey: 'prepare-advertiser-notice', issueKey: 'SMAD-9', requiresApproval: true, summary: 'Prepare apology and make-good notice for affected advertisers' }), false);
+  assert.equal(shouldAutoCloseTaskOnRecovery({ templateKey: 'advertiser-all-clear', issueKey: 'SMAD-10', recoveryOnly: true }), false);
+  assert.equal(shouldAutoCloseTaskOnRecovery({ templateKey: 'reconcile-make-good-plays', issueKey: 'SMAD-27', recoveryOnly: true }), false);
+  assert.equal(shouldAutoCloseTaskOnRecovery({ templateKey: 'restore-screen' }), false); // no issue created yet
+  assert.equal(shouldAutoCloseTaskOnRecovery(null), false);
 });

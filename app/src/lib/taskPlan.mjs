@@ -63,3 +63,20 @@ export async function runTaskPlan({ actions, execute }) {
   }
   return summary;
 }
+
+// Which linked tasks may auto-close when monitoring verifies recovery?
+// Technical follow-ups (restore, verify, reconcile-by-recovery-signal) yes —
+// the recovery signal IS their completion evidence. Excluded:
+// - recovery-only tasks (created ON recovery, e.g. make-good reconciliation
+//   and advertiser all-clear notices — that work starts at recovery);
+// - customer-communication templates (apology/all-clear notices), whose
+//   completion is a human attestation, never a monitoring signal.
+export const COMMS_TEMPLATE_KEYS = new Set(['prepare-advertiser-notice', 'advertiser-all-clear']);
+
+export function shouldAutoCloseTaskOnRecovery(task) {
+  if (!task || !task.issueKey) return false;
+  if (task.recoveryOnly === true) return false;
+  if (COMMS_TEMPLATE_KEYS.has(task.templateKey)) return false;
+  if (task.requiresApproval && /advertiser|notice|all-clear|all clear|customer/i.test(task.summary || '')) return false;
+  return true;
+}

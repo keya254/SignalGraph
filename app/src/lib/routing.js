@@ -5,7 +5,7 @@ import { getRoutingConfig } from './routingConfig';
 import { resolveRouteFromRules } from './routingRules.mjs';
 import { distributeTasks } from './taskDistribution';
 import { addWatchers, resolveAssignment } from './assignments';
-import { reopenDoneLinkedTasks, syncIssueStatusForIncidentState } from './jiraIssues';
+import { closeLinkedTasksOnRecovery, reopenDoneLinkedTasks, syncIssueStatusForIncidentState } from './jiraIssues';
 
 // Short, Jira-safe label derived from a fingerprint (used as a reconciliation marker
 // so a lost create response cannot produce a duplicate incident).
@@ -349,6 +349,15 @@ export async function routeIncident(event, correlation) {
           updated.key,
           `Recovered incident reported a new outage for ${updated.assetId} — monitoring is signalling again.`
         ).catch((e) => console.error('[routing] task_reopen_failed', String(e)));
+      }
+      // Verified recovery: auto-close linked technical tasks (the recovery
+      // signal is their completion evidence). Communication/recovery-only
+      // work is excluded by the predicate in taskPlan.mjs.
+      if (updated.state === 'recovered' && existing.state !== 'recovered') {
+        await closeLinkedTasksOnRecovery(
+          updated.key,
+          `SignalGraph verified recovery for ${updated.key} (${updated.assetId}) — monitoring confirms the service is up and okay again.`
+        ).catch((e) => console.error('[routing] task_autoclose_failed', String(e)));
       }
       if (ruleChanged) {
         await repo

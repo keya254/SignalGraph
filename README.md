@@ -170,6 +170,15 @@ primary `#1868DB`, text `#172B4D`, surface `#F7F8F9`, critical `#C9372C`, warnin
   the recovery still collapse into the closed episode). Recovery-first healthy heartbeats are recorded
   in an asset heartbeat registry (no Jira issue created) and turn assets green in the fleet view for
   24h — the demo's "Simulate healthy fleet report" exercises exactly that path.
+- **Always-on model** — SignalGraph is event-driven, not click-driven: intake/provider web triggers and
+  the optional customer gateway deliver signed events 24/7 whether or not anyone has a page open;
+  each accepted event is durably stored, processed inline, and retried by a 5-minute scheduled
+  reconciler (dead-lettered after 5 attempts, visible in Integrations → Processing health). Forge apps
+  are serverless, so there is no long-running process to keep alive — monitoring *is* the trigger
+  pipeline plus the scheduled reconciler, and the UIs are read-from-store views over that processed
+  state with silent auto-refresh (overview 15s, workspace 30s, "Live — updated HH:MM:SS" indicators)
+  so changes land in open pages without reloads. The one piece that polls on a schedule inside a
+  customer network is the optional gateway's own target checks.
 
 ### Integrations-first onboarding
 

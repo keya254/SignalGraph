@@ -1,5 +1,6 @@
 import api, { route } from '@forge/api';
 import * as repo from './repo';
+import { shouldAutoCloseTaskOnRecovery } from './taskPlan.mjs';
 
 async function readJson(res) {
   const text = await res.text();
@@ -140,6 +141,28 @@ export async function syncIssueStatusForIncidentState(issueKey, incidentState) {
     return { action: ok ? 'reopened' : 'transition-failed', toStatus: target.to && target.to.name };
   }
   return { action: 'in-sync', status: current.name };
+}
+
+// When monitoring verifies recovery, auto-close the incident's linked
+// TECHNICAL tasks (restore/verify/...): the recovery signal is their
+// completion evidence. Communication tasks and recovery-only work (created
+// by the recovery itself) are excluded — see shouldAutoCloseTaskOnRecovery.
+// Best-effort per task; returns the keys actually transitioned to Done.
+export async function closeLinkedTasksOnRecovery(incidentKey, reason) {
+  const closed = [];
+  const tasks = await repo.listTasks(incidentKey).catch(() => []);
+  for (const task of tasks || []) {
+    if (!shouldAutoCloseTaskOnRecovery(task)) continue;
+    const status = await getIssueStatus(task.issueKey).catch(() => null);
+    if (!status || status.category === 'done') continue;
+    await addComment(
+      task.issueKey,
+      `Auto-closed by SignalGraph: ${reason} This technical task is cleared by the verified recovery signal — reopen manually if the problem recurs.`
+    ).catch(() => {});
+    const sync = await syncIssueStatusForIncidentState(task.issueKey, 'recovered').catch(() => null);
+    if (sync && sync.action === 'cleared') closed.push(task.issueKey);
+  }
+  return closed;
 }
 
 // Reopen any linked tasks currently sitting in Done (used when monitoring
