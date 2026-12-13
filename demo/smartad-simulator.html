@@ -5,42 +5,150 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SmartAd — SignalGraph Demo Simulator</title>
 <style>
-  :root { --bg:#0b1220; --panel:#121c30; --line:#243355; --text:#e8eefc; --muted:#93a4c7; --red:#ff6b5e; --green:#3ddc97; --amber:#ffc357; --blue:#4da3ff; }
+  :root {
+    --bg:#0b1220; --panel:#121c30; --panel2:#0e1626; --line:#243355; --text:#e8eefc; --muted:#93a4c7;
+    --red:#ff6b5e; --green:#3ddc97; --amber:#ffc357; --blue:#4da3ff; --purple:#a78bfa;
+  }
   * { box-sizing: border-box; }
-  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
-  header { padding: 20px 28px; border-bottom: 1px solid var(--line); display:flex; flex-wrap:wrap; gap:12px; align-items:baseline; }
-  header h1 { margin:0; font-size: 28px; }
-  header .sub { color: var(--muted); }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: radial-gradient(1200px 600px at 50% -10%, #16263f 0%, var(--bg) 60%); color: var(--text); }
+  header { padding: 18px 28px 12px; display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end; }
+  header h1 { margin:0; font-size: 26px; }
+  header .sub { color: var(--muted); max-width: 640px; }
   header .links { margin-left:auto; display:flex; gap:8px; flex-wrap:wrap; }
-  a.btn, button.btn { display:inline-block; padding:8px 14px; border-radius:8px; border:1px solid var(--line); background:var(--panel); color:var(--text); text-decoration:none; font-size:14px; cursor:pointer; }
+  a.btn, button.btn { display:inline-block; padding:8px 14px; border-radius:8px; border:1px solid var(--line); background:var(--panel); color:var(--text); text-decoration:none; font-size:14px; cursor:pointer; transition: transform .08s ease, box-shadow .08s ease, opacity .2s; }
   a.btn:hover, button.btn:hover { border-color: var(--blue); }
-  main { padding: 20px 28px 40px; display:grid; gap:20px; }
+  button.btn:active:not(:disabled) { transform: translateY(2px) scale(.98); box-shadow: inset 0 2px 8px rgba(0,0,0,.45); }
+  button.btn:disabled { opacity:.55; cursor:progress; }
+  button.btn.busy { border-color: var(--amber); color:#ffe1a3; }
+  .spinner { display:inline-block; width:12px; height:12px; border:2px solid rgba(255,255,255,.25); border-top-color: currentColor; border-radius:50%; animation: spin .7s linear infinite; vertical-align:-2px; margin-right:7px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  main { padding: 8px 28px 40px; display:grid; gap:22px; }
+  section h2 { font-size:15px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin:0 0 10px; }
+  .muted { color: var(--muted); font-size:13px; }
+  .err { color: var(--red); }
+
+  /* ---------- counters ---------- */
+  .counters { display:flex; flex-wrap:wrap; gap:10px; margin: 2px 0 4px; }
+  .counter { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:8px 14px; font-size:13px; }
+  .counter strong { font-size:16px; }
+  .dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:7px; vertical-align:1px; }
+  .dot.g { background:var(--green); box-shadow:0 0 8px var(--green); }
+  .dot.r { background:var(--red); box-shadow:0 0 8px var(--red); }
+  .dot.a { background:var(--amber); box-shadow:0 0 8px var(--amber); }
+  .dot.gr { background:#7d8aa5; }
+
+  /* ---------- billboard wall ---------- */
+  .wall-wrap { background: linear-gradient(180deg,#0d1526,#0a101d); border:1px solid var(--line); border-radius:16px; padding:18px; box-shadow: inset 0 0 60px rgba(0,0,0,.5); }
+  .wall { display:grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap:16px; }
+  .screen { }
+  .bezel { background:linear-gradient(180deg,#1b2436,#0c1220); border:1px solid #2c3a58; border-radius:10px; padding:7px; box-shadow: 0 10px 24px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.06); }
+  .display { position:relative; aspect-ratio:16/9; border-radius:5px; overflow:hidden; background:#000; }
+  .ad { position:absolute; inset:0; display:flex; flex-direction:column; align-items:flex-start; justify-content:flex-end; padding:10px 12px; color:#fff; background: linear-gradient(135deg,#253b6e 0%, #5b2a86 55%, #b03a5b 100%); transition: opacity .5s; }
+  .ad.alt { background: linear-gradient(135deg,#0f5e5c 0%, #14666b 50%, #1d7a5f 100%); }
+  .ad.alt2 { background: linear-gradient(135deg,#7a4a12 0%, #9c5a1e 55%, #b03a3a 100%); }
+  .ad .brand { font-size:10px; letter-spacing:.14em; opacity:.85; text-transform:uppercase; }
+  .ad .camp { font-size:15px; font-weight:800; line-height:1.15; text-shadow:0 2px 10px rgba(0,0,0,.45); }
+  .ad .live { position:absolute; top:8px; right:10px; font-size:9px; font-weight:700; letter-spacing:.12em; background:rgba(0,0,0,.35); padding:2px 7px; border-radius:999px; }
+  .ad .live::before { content:""; display:inline-block; width:6px; height:6px; border-radius:50%; background:#ff5d5d; margin-right:5px; animation: pulse 1.6s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.25} }
+  .display.playing .ad::after { content:""; position:absolute; inset:0; background: linear-gradient(115deg, transparent 30%, rgba(255,255,255,.14) 48%, transparent 62%); transform: translateX(-120%); animation: shine 5s ease-in-out infinite; }
+  @keyframes shine { 0%{transform:translateX(-120%)} 55%{transform:translateX(120%)} 100%{transform:translateX(120%)} }
+  .no-signal { position:absolute; inset:0; display:none; flex-direction:column; align-items:center; justify-content:center; gap:4px; background:#05070c; color:#ff8a7d; text-align:center; padding:8px; }
+  .no-signal .big { font-weight:800; letter-spacing:.18em; font-size:14px; }
+  .no-signal .small { font-size:10px; color:#7d8aa5; letter-spacing:.06em; }
+  .display.down .ad { opacity:0; }
+  .display.down .no-signal { display:flex; }
+  .display.flicker { animation: flicker .9s steps(1) 1; }
+  @keyframes flicker { 0%{filter:brightness(1)} 15%{filter:brightness(.1)} 30%{filter:brightness(1.4)} 45%{filter:brightness(.05)} 60%{filter:brightness(.9)} 75%{filter:brightness(.15)} 100%{filter:brightness(1)} }
+  .restoring-ui { position:absolute; inset:0; display:none; flex-direction:column; align-items:center; justify-content:center; gap:8px; background:rgba(4,10,24,.88); color:#bcd7ff; padding:10px; text-align:center; }
+  .display.restoring .restoring-ui { display:flex; }
+  .display.restoring .ad { opacity:.25; }
+  .restore-step { font-size:11px; letter-spacing:.08em; text-transform:uppercase; }
+  .restore-bar { width:78%; height:6px; border-radius:3px; background:#1c2b47; overflow:hidden; }
+  .restore-fill { height:100%; width:0%; background:linear-gradient(90deg,var(--blue),var(--green)); border-radius:3px; transition: width .5s ease; }
+  .display.pulse-ok { animation: pulseOk 1.2s ease 2; }
+  @keyframes pulseOk { 0%{box-shadow:0 0 0 0 rgba(61,220,151,.0)} 40%{box-shadow:0 0 0 4px rgba(61,220,151,.55)} 100%{box-shadow:0 0 0 0 rgba(61,220,151,0)} }
+  .screen-label { display:flex; justify-content:space-between; align-items:center; margin-top:6px; font-size:11px; color:var(--muted); padding:0 2px; }
+  .screen-label .loc { color:#c6d4f2; font-weight:600; }
+  .pill { display:inline-block; padding:1px 8px; border-radius:999px; font-size:10px; font-weight:700; }
+  .pill.on { background:#0d2b1f; color:var(--green); border:1px solid var(--green); }
+  .pill.down { background:#3a1410; color:var(--red); border:1px solid var(--red); }
+  .pill.fix { background:#12283f; color:var(--blue); border:1px solid var(--blue); }
+
+  /* ---------- controls ---------- */
   .controls { display:flex; flex-wrap:wrap; gap:12px; }
-  .controls .btn { font-size:16px; padding:14px 20px; font-weight:600; }
-  .group { margin-bottom:16px; }
-  .group h3 { font-size:13px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin:0 0 8px; }
+  .controls .btn { font-size:15px; padding:12px 18px; font-weight:600; border-radius:10px; }
   .btn.danger { border-color: var(--red); color: #ffb3ab; }
   .btn.ok { border-color: var(--green); color: #a9f5d2; }
   .btn.warn { border-color: var(--amber); color: #ffe1a3; }
-  section h2 { font-size:16px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin:0 0 10px; }
+  .group { margin-bottom:14px; }
+  .group h3 { font-size:12px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin:0 0 8px; }
+
+  /* ---------- PC mock ---------- */
+  .pc-wrap { display:grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap:18px; align-items:start; }
+  .monitor { background:linear-gradient(180deg,#232c40,#101828); border:1px solid #33415e; border-radius:14px; padding:12px 12px 26px; box-shadow: 0 18px 40px rgba(0,0,0,.55); position:relative; }
+  .monitor::after { content:""; position:absolute; left:50%; bottom:-14px; transform:translateX(-50%); width:90px; height:12px; background:#1a2334; border-radius:0 0 8px 8px; }
+  .browser { background:#f2f5fa; color:#17233c; border-radius:8px; overflow:hidden; min-height:330px; display:flex; flex-direction:column; transition: filter .3s; }
+  .chrome { background:#dde4f0; padding:8px 12px; display:flex; align-items:center; gap:10px; font-size:12px; color:#44546f; border-bottom:1px solid #c3cddd; }
+  .chrome .dots span { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:5px; }
+  .chrome .url { background:#fff; border-radius:6px; padding:3px 10px; flex:1; border:1px solid #c3cddd; }
+  .app-body { padding:14px 16px; display:flex; flex-direction:column; gap:12px; flex:1; }
+  .app-title { font-weight:800; font-size:16px; }
+  .app-title span { color:#1868db; }
+  .banner { display:none; border-radius:8px; padding:9px 12px; font-size:13px; font-weight:600; }
+  .banner.error { display:block; background:#ffe9e5; color:#8d241b; border:1px solid #e8a49b; animation: shake .4s ease 2; }
+  .banner.okback { display:block; background:#e3f8ee; color:#14663f; border:1px solid #8fd8b4; }
+  @keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-4px)} 75%{transform:translateX(4px)} }
+  .browser.app-error.shake .app-form { animation: shake .35s ease 2; }
+  .fake-input { background:#fff; border:1px solid #c3cddd; border-radius:7px; padding:7px 10px; font-size:12px; color:#7a8699; margin-bottom:8px; }
+  .fake-btn { display:inline-block; background:#1868db; color:#fff; border-radius:7px; padding:8px 16px; font-size:13px; font-weight:700; }
+  .fake-btn.disabled { background:#9db4d4; }
+  .queue { border:1px solid #c3cddd; border-radius:9px; background:#fff; padding:10px 12px; }
+  .queue h4 { margin:0 0 6px; font-size:13px; }
+  .queue .row { display:flex; justify-content:space-between; font-size:12px; padding:4px 0; border-bottom:1px solid #e6ebf2; color:#33415e; }
+  .q-badge { font-weight:800; }
+  .q-badge.breach { color:#c9372c; }
+  .q-badge.clear { color:#216e4e; }
+  .browser.restoring { filter: saturate(.4) brightness(1.05); }
+  .restore-strip { display:none; align-items:center; gap:10px; font-size:12px; color:#44546f; }
+  .browser.restoring .restore-strip { display:flex; }
+  .mini-bar { flex:1; height:6px; background:#dbe3ef; border-radius:3px; overflow:hidden; }
+  .mini-fill { height:100%; width:0%; background:#1868db; transition:width .5s ease; }
+  .sched { border:1px solid #c3cddd; border-radius:9px; background:#fff; padding:10px 12px; font-size:12px; }
+  .sched .state { font-weight:800; }
+  .sched.down .state { color:#c9372c; }
+  .sched.ok .state { color:#216e4e; }
+  .sched.fixing .state { color:#1868db; }
+
+  /* ---------- comms ---------- */
+  .draft { background:var(--panel); border:1px solid var(--line); border-left:4px solid var(--amber); border-radius:12px; padding:14px 16px; margin-bottom:12px; }
+  .draft.allclear { border-left-color: var(--green); }
+  .draft-head { display:flex; flex-wrap:wrap; gap:8px; align-items:baseline; margin-bottom:8px; }
+  .draft-head strong { font-size:14px; }
+  .draft-head .ref { font-size:12px; color:var(--muted); }
+  .draft label { display:block; font-size:11px; text-transform:uppercase; letter-spacing:.07em; color:var(--muted); margin:8px 0 4px; }
+  .draft input, .draft textarea { width:100%; background:#0d1626; border:1px solid var(--line); border-radius:8px; color:var(--text); padding:8px 10px; font:inherit; font-size:13px; }
+  .draft textarea { min-height:130px; line-height:1.45; resize:vertical; }
+  .draft-actions { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
+
+  /* ---------- cards + log ---------- */
   .cards { display:grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap:12px; }
   .card { background: var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px; }
   .card .key { font-size:20px; font-weight:700; }
   .card .asset { color: var(--muted); font-size:13px; word-break: break-all; }
-  .pill { display:inline-block; padding:2px 10px; border-radius:999px; font-size:12px; font-weight:700; margin-top:8px; }
-  .pill.investigating { background:#3a1410; color:var(--red); border:1px solid var(--red); }
-  .pill.recovered { background:#0d2b1f; color:var(--green); border:1px solid var(--green); }
+  .pill.investigating { background:#3a1410; color:var(--red); border:1px solid var(--red); font-size:12px; padding:2px 10px; margin-top:8px; }
+  .pill.recovered { background:#0d2b1f; color:var(--green); border:1px solid var(--green); font-size:12px; padding:2px 10px; margin-top:8px; }
   .card a { color: var(--blue); }
-  #log { background:#0d1626; border:1px solid var(--line); border-radius:12px; padding:14px 16px; font-family: ui-monospace, monospace; font-size:13px; max-height:260px; overflow:auto; white-space:pre-wrap; }
-  .muted { color: var(--muted); font-size:13px; }
-  .err { color: var(--red); }
+  #log { background:#0d1626; border:1px solid var(--line); border-radius:12px; padding:14px 16px; font-family: ui-monospace, monospace; font-size:13px; max-height:240px; overflow:auto; white-space:pre-wrap; }
+  .toast { position:fixed; right:18px; bottom:18px; background:#e3f8ee; color:#14663f; border:1px solid #8fd8b4; border-radius:10px; padding:10px 16px; font-weight:700; font-size:14px; box-shadow:0 10px 30px rgba(0,0,0,.45); opacity:0; transform:translateY(8px); transition:all .25s ease; pointer-events:none; z-index:50; }
+  .toast.show { opacity:1; transform:translateY(0); }
 </style>
 </head>
 <body>
 <header>
   <div>
-    <h1>📺 SmartAd Screens → SignalGraph</h1>
-    <div class="sub">Demo control room: simulate failures and resolve them — screens, campaign app, review queue, playout scheduler. SignalGraph detects, explains, assigns and verifies the fix. 20 screens · Nairobi</div>
+    <h1>SmartAd Screens → SignalGraph</h1>
+    <div class="sub">Demo control room: simulate failures and resolve them — screens, campaign app, review queue, playout scheduler. Watch the billboard wall and the app react exactly as SignalGraph sees it. 20 screens · Nairobi</div>
   </div>
   <div class="links">
     <a class="btn" href="https://one-atlas-fwzl.atlassian.net/jira/software/projects/SMAD/issues/" target="_blank" rel="noopener">SMAD project board ↗</a>
@@ -49,6 +157,18 @@
   </div>
 </header>
 <main>
+  <div class="counters" aria-live="polite">
+    <span class="counter"><span class="dot g"></span>Screens playing <strong id="c-up">20</strong>/20</span>
+    <span class="counter"><span class="dot r"></span>Screens down <strong id="c-down">0</strong></span>
+    <span class="counter"><span class="dot a" id="c-app-dot"></span>Campaign app <strong id="c-app">healthy</strong></span>
+    <span class="counter"><span class="dot g" id="c-sched-dot"></span>Playout scheduler <strong id="c-sched">pushing</strong></span>
+  </div>
+
+  <section>
+    <h2>Billboard wall — Nairobi screens</h2>
+    <div class="wall-wrap"><div class="wall" id="wall"></div></div>
+  </section>
+
   <section>
     <h2>Simulate — sorted by asset; every failure has its resolve</h2>
     <div class="group">
@@ -83,7 +203,51 @@
     <div class="controls">
       <button class="btn" id="refresh">↻ Refresh status</button>
     </div>
-    <p class="muted">Buttons send signed demo events through the real SignalGraph intake (Forge diagnostics simulator). Each failure creates/updates its own incident per asset; use the matching green Resolve button to send the recovery signal that clears just that incident. Incident cards below are sorted: active first, then highest severity, then most recent.</p>
+    <p class="muted">Buttons send signed demo events through the real SignalGraph intake (Forge diagnostics simulator), and the wall/PC above animate the same story locally so you can present it on a projector. Use the matching green Resolve button to send the recovery signal that clears just that incident.</p>
+  </section>
+
+  <section>
+    <h2>The advertiser campaign app — on a PC</h2>
+    <div class="pc-wrap">
+      <div class="monitor">
+        <div class="browser" id="browser">
+          <div class="chrome">
+            <span class="dots"><span style="background:#ff5f57"></span><span style="background:#febc2e"></span><span style="background:#28c840"></span></span>
+            <span class="url">🔒 app.smartad.co.ke/submit-campaign</span>
+          </div>
+          <div class="app-body">
+            <div class="app-title">SmartAd <span>Campaign App</span></div>
+            <div class="banner" id="app-banner"></div>
+            <div class="restore-strip"><span class="spinner" style="color:#1868db"></span><span id="app-restore-text">Restoring service…</span><span class="mini-bar"><span class="mini-fill" id="app-restore-fill"></span></span></div>
+            <div class="app-form" id="app-form">
+              <div class="fake-input">Campaign name — e.g. Savings Week</div>
+              <div class="fake-input">Client — e.g. Zuri Bank</div>
+              <div class="fake-input">Budget (KES) · Flight dates · Dayparting</div>
+              <div style="font-size:12px;color:#44546f;margin-bottom:8px">☑ Creative 16:9 ≤15s &nbsp; ☑ Rights cleared &nbsp; ☑ Budget funded &nbsp; ☑ Content compliant</div>
+              <span class="fake-btn" id="app-submit">Submit campaign</span>
+              <span id="app-submit-note" style="font-size:12px;color:#216e4e;font-weight:700;margin-left:10px"></span>
+            </div>
+            <div class="queue">
+              <h4>Review queue</h4>
+              <div class="row"><span>Applications waiting review</span><span class="q-badge clear" id="q-count">0</span></div>
+              <div class="row"><span>Oldest waiting</span><span class="q-badge clear" id="q-oldest">—</span></div>
+              <div class="row"><span>SLA</span><span id="q-sla">120 min</span></div>
+            </div>
+            <div class="sched ok" id="sched-box">
+              <div><span class="state" id="sched-state">● Scheduler pushing playlists</span></div>
+              <div id="sched-note" style="color:#44546f;margin-top:3px">Screens receive fresh content on schedule.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div>
+        <section style="margin:0">
+          <h2>Customer communications</h2>
+          <p class="muted" style="margin-top:0">When a screen goes down, draft messages for each affected advertiser appear here — generated from today’s schedule for that screen. Edit every word before sending; copy or mark sent when done. Restoring a screen generates all-clear drafts.</p>
+          <div id="comms"><div class="card muted">No screens down right now. Take one down (or two) and the drafts appear here.</div></div>
+        </section>
+      </div>
+    </div>
   </section>
 
   <section>
@@ -93,15 +257,45 @@
 
   <section>
     <h2>Demo log</h2>
-    <div id="log">Ready. Press “Take 2 screens down”, then open SMAD-1.</div>
+    <div id="log">Ready. Press “Take 2 screens down” and watch the wall, the PC and the message drafts.</div>
   </section>
 </main>
+<div class="toast" id="toast">Copied</div>
 <script>
   // Demo-site diagnostics web trigger (simulator + status). Demo only — do not reuse as a production integration.
   const BASE = "https://cfc29081-e319-4da1-9121-0c2ea0db69bf.hello.atlassian-dev.net/x1/yAfLki3c0UPCadVhZX27sf7F4Wg";
   const SITE = "https://one-atlas-fwzl.atlassian.net";
+  const SCREENS = [
+    ["smartad-screen-01","Kimathi St","Kimathi Street, CBD"],["smartad-screen-02","Moi Ave","Moi Avenue, CBD"],
+    ["smartad-screen-03","Kenyatta Ave","Kenyatta Avenue, CBD"],["smartad-screen-04","Westlands","Westlands — Sarit Centre junction"],
+    ["smartad-screen-05","Riverside","Riverside Drive"],["smartad-screen-06","Upper Hill","Upper Hill — Hospital Road"],
+    ["smartad-screen-07","Ngong Rd","Ngong Road — Adams Arcade"],["smartad-screen-08","South B","South B — Likoni Road"],
+    ["smartad-screen-09","Industrial Area","Industrial Area — Enterprise Road"],["smartad-screen-10","Eastleigh","Eastleigh — First Avenue"],
+    ["smartad-screen-11","Mombasa Rd","Mombasa Road (Airport Rd)"],["smartad-screen-12","Mlolongo","Mlolongo — Expressway Toll Plaza"],
+    ["smartad-screen-13","Thika Rd","Thika Road — Roysambu"],["smartad-screen-14","Kasarani","Kasarani Interchange"],
+    ["smartad-screen-15","Ruaraka","Ruaraka — Kiambu Road"],["smartad-screen-16","Gigiri","Gigiri — Village Market"],
+    ["smartad-screen-17","Karen","Karen Shopping Centre"],["smartad-screen-18","Langata","Langata — Wilson Airport turnoff"],
+    ["smartad-screen-19","Donholm","Donholm — Phase 8"],["smartad-screen-20","Syokimau","Syokimau — SGR Station"],
+  ];
+  const SCHEDULES = {
+    "smartad-screen-01": [
+      { client: "Zuri Bank", campaign: "Savings Week", plays: 96, window: "06:00–22:00", valueKES: 145000 },
+      { client: "Nairobi Coffee Co.", campaign: "First Sip Morning", plays: 64, window: "06:00–10:00", valueKES: 58000 },
+      { client: "Twiga Insurance", campaign: "Cover the Journey", plays: 48, window: "07:00–19:00", valueKES: 72000 },
+    ],
+    "smartad-screen-11": [
+      { client: "Savanna Motors", campaign: "Test Drive Weekend", plays: 120, window: "06:00–22:00", valueKES: 210000 },
+      { client: "Moko Furniture", campaign: "Home Refresh Sale", plays: 80, window: "08:00–20:00", valueKES: 96000 },
+      { client: "Orbit Telecom", campaign: "5G Everywhere", plays: 72, window: "06:00–22:00", valueKES: 132000 },
+    ],
+  };
+  const DOWN_SCREENS = ["smartad-screen-01", "smartad-screen-11"];
+  const screenState = new Map(SCREENS.map(([id]) => [id, "playing"]));
   const logEl = document.getElementById("log");
   const cardsEl = document.getElementById("cards");
+  const wallEl = document.getElementById("wall");
+  const delay = (ms) => new Promise((r) => setTimeout(r, ms));
+  const kes = (n) => "KES " + Number(n).toLocaleString("en-US");
 
   function log(msg, isErr) {
     const t = new Date().toLocaleTimeString();
@@ -110,7 +304,369 @@
     line.textContent = `[${t}] ${msg}`;
     logEl.prepend(line);
   }
+  function toast(msg) {
+    const el = document.getElementById("toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    setTimeout(() => el.classList.remove("show"), 1800);
+  }
 
+  // ---------- billboard wall ----------
+  const tileFor = (id) => document.querySelector(`.screen[data-id="${id}"]`);
+  function buildWall() {
+    wallEl.innerHTML = "";
+    SCREENS.forEach(([id, short, loc], i) => {
+      const sched = SCHEDULES[id];
+      const ad = sched ? sched[0] : null;
+      const div = document.createElement("div");
+      div.className = "screen";
+      div.dataset.id = id;
+      div.innerHTML = `
+        <div class="bezel"><div class="display playing" data-display>
+          <div class="ad ${ad ? "" : i % 3 === 1 ? "alt" : i % 3 === 2 ? "alt2" : ""}">
+            <div class="brand">SmartAd · ${short}</div>
+            <div class="camp">${ad ? ad.campaign : "Your brand here"}</div>
+            <div class="brand" style="text-transform:none;letter-spacing:0">${ad ? ad.client : "Premium Nairobi screens"}</div>
+            <span class="live">LIVE</span>
+          </div>
+          <div class="no-signal"><div class="big">NO SIGNAL</div><div class="small">heartbeat missing · last seen just now</div></div>
+          <div class="restoring-ui"><div class="restore-step" data-step>Power check…</div><div class="restore-bar"><div class="restore-fill" data-fill></div></div></div>
+        </div></div>
+        <div class="screen-label"><span class="loc">${loc}</span><span class="pill on" data-pill>Playing</span></div>`;
+      wallEl.appendChild(div);
+    });
+  }
+  function setScreenState(id, state) {
+    screenState.set(id, state);
+    const tile = tileFor(id);
+    if (!tile) return;
+    const display = tile.querySelector("[data-display]");
+    const pill = tile.querySelector("[data-pill]");
+    display.classList.remove("playing", "down", "restoring", "flicker", "pulse-ok");
+    void display.offsetWidth;
+    if (state === "playing") { display.classList.add("playing"); pill.className = "pill on"; pill.textContent = "Playing"; }
+    if (state === "down") { display.classList.add("down"); pill.className = "pill down"; pill.textContent = "Offline"; }
+    if (state === "flicker-down") { display.classList.add("playing", "flicker"); pill.className = "pill fix"; pill.textContent = "Failing…"; }
+    if (state === "restoring") { display.classList.add("restoring"); pill.className = "pill fix"; pill.textContent = "Restoring"; }
+    if (state === "pulse") { display.classList.add("playing", "pulse-ok"); pill.className = "pill on"; pill.textContent = "Playing"; }
+    updateCounters();
+  }
+  function updateCounters() {
+    const states = [...screenState.values()];
+    const down = states.filter((s) => s === "down" || s === "flicker-down").length;
+    const up = states.filter((s) => s === "playing" || s === "pulse").length;
+    document.getElementById("c-up").textContent = up;
+    document.getElementById("c-down").textContent = down;
+  }
+  async function flickerDown(id) {
+    setScreenState(id, "flicker-down");
+    await delay(900);
+    setScreenState(id, "down");
+  }
+  async function restoreSequence(id) {
+    const tile = tileFor(id);
+    const fill = tile.querySelector("[data-fill]");
+    const step = tile.querySelector("[data-step]");
+    setScreenState(id, "restoring");
+    const steps = [["Power check…", 25], ["Network link…", 50], ["Player heartbeat…", 75], ["Proof-of-play verify…", 100]];
+    for (const [label, pct] of steps) {
+      step.textContent = label;
+      fill.style.width = pct + "%";
+      log(`${id}: ${label.replace("…", "")} ${pct}%`);
+      await delay(650);
+    }
+    setScreenState(id, "playing");
+    const display = tile.querySelector("[data-display]");
+    display.classList.add("pulse-ok");
+    log(`${id}: restored — heartbeat + proof-of-play resumed`);
+  }
+
+  // ---------- PC app mock ----------
+  const browserEl = document.getElementById("browser");
+  const bannerEl = document.getElementById("app-banner");
+  const submitEl = document.getElementById("app-submit");
+  const submitNote = document.getElementById("app-submit-note");
+  const appDot = document.getElementById("c-app-dot");
+  const appLabel = document.getElementById("c-app");
+  function setAppHealthy() {
+    bannerEl.className = "banner";
+    browserEl.classList.remove("app-error", "restoring");
+    submitEl.classList.remove("disabled");
+    submitNote.textContent = "";
+    appDot.className = "dot g";
+    appLabel.textContent = "healthy";
+  }
+  function setAppError() {
+    bannerEl.className = "banner error";
+    bannerEl.textContent = "⚠ 500 — Campaign submissions failing (64 failed in the last hour). Advertisers cannot submit or pay.";
+    browserEl.classList.add("app-error");
+    submitEl.classList.add("disabled");
+    submitNote.textContent = "Submit is failing";
+    submitNote.style.color = "#c9372c";
+    appDot.className = "dot r";
+    appLabel.textContent = "failing";
+  }
+  async function animateAppRestore() {
+    bannerEl.className = "banner";
+    browserEl.classList.add("restoring");
+    appDot.className = "dot a";
+    appLabel.textContent = "restoring…";
+    const fill = document.getElementById("app-restore-fill");
+    const txt = document.getElementById("app-restore-text");
+    for (const [label, pct] of [["Restarting submission service…", 40], ["Verifying payments…", 75], ["Smoke test submission…", 100]]) {
+      txt.textContent = label;
+      fill.style.width = pct + "%";
+      await delay(600);
+    }
+    browserEl.classList.remove("restoring");
+    bannerEl.className = "banner okback";
+    bannerEl.textContent = "✓ Campaign app recovered — submissions and payments flowing again.";
+    submitEl.classList.remove("disabled");
+    submitNote.textContent = "Last submit OK";
+    submitNote.style.color = "#216e4e";
+    appDot.className = "dot g";
+    appLabel.textContent = "healthy";
+    log("Campaign app restored on the PC mock");
+  }
+  function setBacklog(on) {
+    const count = document.getElementById("q-count");
+    const oldest = document.getElementById("q-oldest");
+    if (on) {
+      count.textContent = "17"; count.className = "q-badge breach";
+      oldest.textContent = "145 min — SLA breached"; oldest.className = "q-badge breach";
+    } else {
+      count.textContent = "0"; count.className = "q-badge clear";
+      oldest.textContent = "—"; oldest.className = "q-badge clear";
+    }
+  }
+  async function drainQueue() {
+    const count = document.getElementById("q-count");
+    for (let n = 17; n >= 0; n -= 3) {
+      count.textContent = String(Math.max(0, n));
+      await delay(220);
+    }
+    setBacklog(false);
+    log("Review queue cleared on the PC mock");
+  }
+  const schedBox = document.getElementById("sched-box");
+  const schedState = document.getElementById("sched-state");
+  const schedNote = document.getElementById("sched-note");
+  const schedDot = document.getElementById("c-sched-dot");
+  const schedLabel = document.getElementById("c-sched");
+  function setScheduler(state) {
+    schedBox.className = "sched " + (state === "down" ? "down" : state === "fixing" ? "fixing" : "ok");
+    if (state === "down") {
+      schedState.textContent = "● Scheduler push failing";
+      schedNote.textContent = "20 screens may be playing stale content — push path is down.";
+      schedDot.className = "dot r"; schedLabel.textContent = "failing";
+    } else if (state === "fixing") {
+      schedState.textContent = "● Scheduler restoring…";
+      schedNote.textContent = "Rebuilding playlist push…";
+      schedDot.className = "dot a"; schedLabel.textContent = "restoring…";
+    } else {
+      schedState.textContent = "● Scheduler pushing playlists";
+      schedNote.textContent = "Screens receive fresh content on schedule.";
+      schedDot.className = "dot g"; schedLabel.textContent = "pushing";
+    }
+  }
+
+  // ---------- customer message generator ----------
+  const drafts = new Map(); // key screenId|client|mode -> {subject, bodyRef..., edited, sent}
+  function downMessage(screen, ad) {
+    const subject = `Update on your campaign "${ad.campaign}" — ${screen.loc} screen temporarily offline`;
+    const body = `Dear ${ad.client} team,
+
+We're writing to let you know that our digital screen at ${screen.loc} has stopped reporting and is currently offline. Your campaign "${ad.campaign}" is scheduled on this screen today (${ad.plays} booked plays, ${ad.window}), and those plays are paused while we restore the screen.
+
+What we're doing: our field operations team has been dispatched to check power and network connectivity and restore the player heartbeat. We confirm recovery through proof-of-play reporting before we declare the screen back.
+
+Make-good: any missed plays will be credited or rescheduled at no extra cost — we'll confirm the revised schedule as soon as the screen is verified back. Booked value affected today: ${kes(ad.valueKES)}.
+
+Apologies for the disruption, and thank you for your patience.
+
+— SmartAd Media Operations`;
+    return { subject, body };
+  }
+  function restoredMessage(screen, ad) {
+    const subject = `Restored: your campaign "${ad.campaign}" is playing again at ${screen.loc}`;
+    const body = `Dear ${ad.client} team,
+
+Good news — our screen at ${screen.loc} is back online. Player heartbeat and proof-of-play reporting have resumed and been verified, and your campaign "${ad.campaign}" is playing again as scheduled (${ad.window}).
+
+Make-good: plays missed while the screen was offline (${ad.plays} booked plays were scheduled today) will be credited or rescheduled at no extra cost. Our team will confirm your revised make-good schedule shortly.
+
+Thank you for sticking with us — and apologies again for the interruption.
+
+— SmartAd Media Operations`;
+    return { subject, body };
+  }
+  function renderComms(mode) {
+    const wrap = document.getElementById("comms");
+    const screens = SCREENS.filter(([id]) => DOWN_SCREENS.includes(id));
+    wrap.innerHTML = "";
+    let any = false;
+    for (const [id, , loc] of screens) {
+      const screen = { id, loc };
+      const ads = SCHEDULES[id] || [];
+      if (!ads.length) continue;
+      any = true;
+      for (const ad of ads) {
+        const key = `${id}|${ad.client}|${mode}`;
+        const existing = drafts.get(key);
+        const draft = existing || (mode === "down" ? downMessage(screen, ad) : restoredMessage(screen, ad));
+        if (!existing) drafts.set(key, { ...draft, edited: false, sent: false });
+        const card = document.createElement("div");
+        card.className = "draft" + (mode === "restored" ? " allclear" : "");
+        card.dataset.draftKey = key;
+        card.innerHTML = `
+          <div class="draft-head"><strong>${mode === "down" ? "Offline notice" : "All-clear"} · ${ad.client}</strong>
+          <span class="ref" data-ref>${screen.loc} — incident ref: …</span></div>
+          <label>Subject</label><input data-subject value="${draft.subject.replace(/"/g, "&quot;")}" />
+          <label>Message — edit freely before sending</label><textarea data-body>${draft.body.replace(/</g, "&lt;")}</textarea>
+          <div class="draft-actions">
+            <button class="btn" data-copy>Copy message</button>
+            <button class="btn ok" data-sent>Mark sent (demo)</button>
+            <button class="btn" data-regen>Regenerate draft</button>
+          </div>`;
+        const subjectInput = card.querySelector("[data-subject]");
+        const bodyInput = card.querySelector("[data-body]");
+        const entry = drafts.get(key);
+        if (entry.sent) {
+          const b = card.querySelector("[data-sent]");
+          b.textContent = "Marked sent ✓ (demo)"; b.disabled = true;
+        }
+        subjectInput.addEventListener("input", () => { entry.subject = subjectInput.value; entry.edited = true; });
+        bodyInput.addEventListener("input", () => { entry.body = bodyInput.value; entry.edited = true; });
+        card.querySelector("[data-copy]").addEventListener("click", async () => {
+          const text = `Subject: ${subjectInput.value}\n\n${bodyInput.value}`;
+          try { await navigator.clipboard.writeText(text); toast("Message copied — paste it into your sender."); }
+          catch (e) { bodyInput.select(); document.execCommand && document.execCommand("copy"); toast("Message selected — copy it with Ctrl+C."); }
+          log(`Copied ${mode} draft for ${ad.client} (${screen.loc})`);
+        });
+        card.querySelector("[data-sent]").addEventListener("click", (ev) => {
+          entry.sent = true;
+          ev.target.textContent = "Marked sent ✓ (demo)";
+          ev.target.disabled = true;
+          log(`Marked ${mode} message sent (demo) to ${ad.client} for ${screen.loc}`);
+          toast(`Marked sent to ${ad.client} (demo)`);
+        });
+        card.querySelector("[data-regen]").addEventListener("click", () => {
+          const fresh = mode === "down" ? downMessage(screen, ad) : restoredMessage(screen, ad);
+          subjectInput.value = fresh.subject;
+          bodyInput.value = fresh.body;
+          entry.subject = fresh.subject; entry.body = fresh.body; entry.edited = false;
+          log(`Regenerated ${mode} draft for ${ad.client}`);
+        });
+        wrap.appendChild(card);
+      }
+    }
+    if (!any) wrap.innerHTML = '<div class="card muted">No screens down right now. Take one down and drafts appear here.</div>';
+  }
+  function updateCommsRefs(keys) {
+    // keys: incident keys in DOWN_SCREENS order (screen-01, screen-11)
+    DOWN_SCREENS.forEach((id, i) => {
+      const key = keys[i];
+      if (!key) return;
+      const screen = SCREENS.find(([sid]) => sid === id);
+      document.querySelectorAll(`.draft[data-draft-key^="${id}|"] [data-ref]`).forEach((el) => {
+        el.textContent = `${screen[2]} — incident ref: ${key}`;
+      });
+    });
+  }
+
+  // ---------- backend ----------
+  async function sendScenario(scenario) {
+    const res = await fetch(`${BASE}?simulate=${encodeURIComponent(scenario)}`, { cache: "no-store" });
+    const data = await res.json();
+    const a = data.actionResult || {};
+    const keys = (a.results || []).map((r) => (r.body || {}).incidentKey).filter(Boolean);
+    const single = a.result && a.result.body && a.result.body.incidentKey;
+    return { keys, single, reported: a.reported, skipped: a.skipped };
+  }
+  async function withBusy(btn, fn) {
+    const original = btn.innerHTML;
+    btn.disabled = true;
+    btn.classList.add("busy");
+    btn.innerHTML = '<span class="spinner"></span>Sending…';
+    try { return await fn(); }
+    finally { btn.disabled = false; btn.classList.remove("busy"); btn.innerHTML = original; }
+  }
+
+  const ACTIONS = {
+    "smartad-screens-down": async () => {
+      log("Taking Kimathi Street + Mombasa Road down…");
+      renderComms("down");
+      const animation = Promise.all(DOWN_SCREENS.map(flickerDown));
+      const sent = await sendScenario("smartad-screens-down").catch((e) => ({ error: e }));
+      await animation;
+      if (sent.keys && sent.keys.length) { updateCommsRefs(sent.keys); log(`✓ screens down → ${sent.keys.join(", ")} — customer drafts ready below.`); }
+      else log("✓ screens down (backend accepted) — customer drafts ready below.", !!sent.error);
+      toast("2 screens down — drafts ready in Customer communications");
+    },
+    "smartad-screens-down-recovery": async () => {
+      log("Restoring both screens — field ops sequence…");
+      renderComms("restored");
+      const sent = await sendScenario("smartad-screens-down-recovery").catch((e) => ({ error: e }));
+      if (sent.keys && sent.keys.length) updateCommsRefs(sent.keys);
+      await Promise.all(DOWN_SCREENS.map(restoreSequence));
+      log(`✓ screens restored${sent.keys && sent.keys.length ? " → " + sent.keys.join(", ") : ""} — all-clear drafts ready below.`);
+      toast("Screens restored — all-clear drafts ready");
+    },
+    "smartad-screens-healthy": async () => {
+      log("Sending healthy fleet report for all non-down screens…");
+      const sent = await sendScenario("smartad-screens-healthy").catch((e) => ({ error: e }));
+      SCREENS.forEach(([id]) => { if (screenState.get(id) === "playing") setScreenState(id, "pulse"); });
+      log(sent.reported != null ? `✓ healthy report: ${sent.reported} screens reported, ${sent.skipped.length} skipped (active)` : "✓ healthy fleet report accepted");
+      toast("Healthy fleet report sent — watch the wall pulse green");
+    },
+    "smartad-campaign-app-error": async () => {
+      setAppError();
+      log("Campaign app: submission errors (500s) on the PC mock…");
+      const sent = await sendScenario("smartad-campaign-app-error").catch((e) => ({ error: e }));
+      log(sent.single ? `✓ campaign app incident ${sent.single}` : "✓ campaign app error accepted");
+    },
+    "smartad-campaign-app-error-recovery": async () => {
+      const sent = await sendScenario("smartad-campaign-app-error-recovery").catch((e) => ({ error: e }));
+      await animateAppRestore();
+      log(sent.single ? `✓ campaign app recovered → ${sent.single}` : "✓ campaign app recovery accepted");
+    },
+    "smartad-review-backlog": async () => {
+      setBacklog(true);
+      log("Review queue: 17 waiting, oldest 145 min (SLA breach)…");
+      const sent = await sendScenario("smartad-review-backlog").catch((e) => ({ error: e }));
+      log(sent.single ? `✓ review backlog incident ${sent.single}` : "✓ review backlog accepted");
+    },
+    "smartad-review-backlog-recovery": async () => {
+      await drainQueue();
+      const sent = await sendScenario("smartad-review-backlog-recovery").catch((e) => ({ error: e }));
+      log(sent.single ? `✓ review queue recovered → ${sent.single}` : "✓ review queue recovery accepted");
+    },
+    "smartad-scheduler-error": async () => {
+      setScheduler("down");
+      log("Playout scheduler: playlist push failing…");
+      const sent = await sendScenario("smartad-scheduler-error").catch((e) => ({ error: e }));
+      log(sent.single ? `✓ scheduler incident ${sent.single}` : "✓ scheduler error accepted");
+    },
+    "smartad-scheduler-error-recovery": async () => {
+      setScheduler("fixing");
+      const sent = await sendScenario("smartad-scheduler-error-recovery").catch((e) => ({ error: e }));
+      await delay(1400);
+      setScheduler("ok");
+      log(sent.single ? `✓ scheduler recovered → ${sent.single}` : "✓ scheduler recovery accepted");
+    },
+  };
+
+  document.querySelectorAll("[data-sim]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const scenario = btn.getAttribute("data-sim");
+      const action = ACTIONS[scenario];
+      if (!action) { log(`Unknown scenario ${scenario}`, true); return; }
+      await withBusy(btn, action);
+      setTimeout(refresh, 900);
+    });
+  });
+
+  // ---------- live incident cards (sorted) ----------
   async function refresh() {
     try {
       const res = await fetch(BASE, { cache: "no-store" });
@@ -142,30 +698,13 @@
         cardsEl.appendChild(div);
       }
     } catch (e) {
-      cardsEl.innerHTML = `<div class="card"><span class="err">Could not load live status from this page (browser/CORS).</span><br><span class="muted">Use the buttons below/beside this page, or open the <a href="${SITE}/jira/software/projects/SMAD/issues/" target="_blank" rel="noopener">SMAD board</a> — the demo events still run through SignalGraph.</span></div>`;
+      cardsEl.innerHTML = `<div class="card"><span class="err">Could not load live status from this page (browser/CORS).</span><br><span class="muted">Use the buttons above, or open the <a href="${SITE}/jira/software/projects/SMAD/issues/" target="_blank" rel="noopener">SMAD board</a> — the demo events still run through SignalGraph.</span></div>`;
     }
   }
 
-  document.querySelectorAll("[data-sim]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      const scenario = btn.getAttribute("data-sim");
-      log(`Sending ${scenario} …`);
-      try {
-        const res = await fetch(`${BASE}?simulate=${encodeURIComponent(scenario)}`, { cache: "no-store" });
-        const data = await res.json();
-        const a = data.actionResult || {};
-        const keys = (a.results || []).map((r) => (r.body || {}).incidentKey).filter(Boolean);
-        const single = a.result && a.result.body && a.result.body.incidentKey;
-        log(`✓ ${scenario} → ${keys.length ? keys.join(", ") : single || "accepted"} — watch the cards / open the issue.`);
-      } catch (e) {
-        log(`Fetch blocked (${e.message}). Opening the simulator link in a new tab instead…`, true);
-        window.open(`${BASE}?simulate=${encodeURIComponent(scenario)}`, "_blank", "noopener");
-      }
-      setTimeout(refresh, 800);
-    });
-  });
-
   document.getElementById("refresh").addEventListener("click", refresh);
+  buildWall();
+  updateCounters();
   refresh();
   setInterval(refresh, 10000);
 </script>

@@ -301,7 +301,12 @@ optional gateway), app/API events, and the Jira Automation verification rule. A 
 control page lives at `demo/smartad-simulator.html` (open the file in a browser to drive the SmartAd
 scenarios on a projector screen: screens down/restore, campaign-app errors/recovery, review-queue
 backlog/clearance and playout-scheduler errors/recovery — grouped by asset, with the live incident
-cards sorted active-first, then severity, then most recent). The same grouped simulator lives at the
+cards sorted active-first, then severity, then most recent). The page is a visual control room: a
+billboard wall of all 20 screens (playing/down/restoring animations synced to each button press), a PC
+mock of the campaign app (submission errors, review-queue SLA breach and scheduler state animated),
+pressed/restoring button feedback, and a customer-communications panel that drafts per-advertiser
+offline notices when a screen goes down (and all-clear messages on restore) — every draft is editable
+before copying/sending. The same grouped simulator lives at the
 bottom of the global page's Overview tab.
 
 ### Admin onboarding (customer path)
