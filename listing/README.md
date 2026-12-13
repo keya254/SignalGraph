@@ -3,6 +3,8 @@
 Prepared assets in this folder:
 
 - `icon-512.png` (also 256/128) — SignalGraph app icon (navy tile, ascending signal nodes).
+- `youtube-thumbnail-a.png` — YouTube thumbnail 1280×720: skyline dusk + "SOMETHING BROKE. NOW WHAT?" (recommended).
+- `youtube-thumbnail-b.png` — alternate thumbnail: billboard wall + "30 ALERTS. 1 INCIDENT."
 - `screenshots/demo-billboard-wall.png` — demo control-room billboard wall (20 screens playing).
 - `screenshots/demo-pc-and-comms.png` — campaign-app PC mock + customer communications panel.
 - `screenshots/demo-incidents.png` — sorted live incident cards from the demo page.
