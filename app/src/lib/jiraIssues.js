@@ -38,7 +38,7 @@ export async function createIssue({ projectKey, issueTypeId, summary, descriptio
         project: { key: projectKey },
         issuetype: { id: issueTypeId },
         summary,
-        description: adf(description),
+        description: description && typeof description === 'object' ? description : adf(description),
         labels: (labels && labels.filter(Boolean)) || [],
       },
     }),

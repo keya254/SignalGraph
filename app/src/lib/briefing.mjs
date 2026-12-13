@@ -27,7 +27,7 @@ const fmtSlaDue = (iso) => {
   return `${d.toISOString().slice(0, 10)} ${d.toISOString().slice(11, 16)} UTC`;
 };
 
-function scopeFacts(scope) {
+export function scopeFacts(scope) {
   if (!scope) return [];
   const facts = [];
   const add = (key, label, value, unit) => {

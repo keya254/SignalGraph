@@ -4,6 +4,8 @@ import * as repo from './repo';
 import { addWatchers } from './assignments';
 import { assignIssue, findIssueByLabel } from './jiraIssues';
 import { taskLabel } from './routingRules.mjs';
+import { loadEvidenceContext } from './evidenceContext';
+import { buildTaskDescriptionAdf } from './taskDescription.mjs';
 
 const PROPOSAL_TTL_MS = 15 * 60 * 1000;
 
@@ -62,7 +64,7 @@ async function createIssue(projectKey, summary, descriptionText, label) {
         project: { key: projectKey },
         issuetype: { id: issueTypeId },
         summary,
-        description: adf(descriptionText),
+        description: descriptionText && typeof descriptionText === 'object' ? descriptionText : adf(descriptionText),
         labels: [label],
       },
     }),
@@ -149,12 +151,34 @@ export async function approveProposal(proposalId, { actorAccountId = null } = {}
   let remediationIssueKey = await findIssueByLabel(targetProject, label).catch(() => null);
   const alreadyExisted = Boolean(remediationIssueKey);
   if (!remediationIssueKey) {
-    remediationIssueKey = await createIssue(
-      targetProject,
-      summary,
-      (proposal.payload && proposal.payload.description) || `Approved remediation for ${proposal.issueKey}.`,
-      label
-    );
+    // Rich description from recorded context (what happened / affected asset /
+    // what to look for) so the created issue is actionable on its own.
+    const taskRecord =
+      proposal.payload && proposal.payload.taskKey
+        ? await repo.getTask(proposal.issueKey, proposal.payload.taskKey).catch(() => null)
+        : null;
+    const assetRecord = incident.assetId ? await repo.getAsset(incident.assetId).catch(() => null) : null;
+    const evCtx = await loadEvidenceContext(proposal.issueKey).catch(() => ({}));
+    const description = buildTaskDescriptionAdf({
+      incident,
+      taskSummary: summary,
+      instructions:
+        proposal.payload && proposal.payload.description && proposal.payload.description !== summary
+          ? proposal.payload.description
+          : null,
+      requiresApproval: Boolean(proposal.payload && (proposal.payload.taskKey || proposal.payload.requiresApproval)),
+      proposalId,
+      assigneeDisplayName:
+        (proposal.payload && proposal.payload.assigneeDisplayName) ||
+        (taskRecord && taskRecord.assigneeDisplayName) ||
+        incident.assigneeDisplayName ||
+        null,
+      teamRef: incident.teamRef || (taskRecord && taskRecord.role) || null,
+      assetLocation: assetRecord && assetRecord.location,
+      environment: incident.environment || (assetRecord && assetRecord.environment) || null,
+      evidence: evCtx,
+    });
+    remediationIssueKey = await createIssue(targetProject, summary, description, label);
   }
   await linkIssues(remediationIssueKey, proposal.issueKey);
 

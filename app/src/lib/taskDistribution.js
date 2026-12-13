@@ -11,6 +11,8 @@ import {
 import { addWatchers, resolveAssignment } from './assignments';
 import { teamFor } from './demoConfig.mjs';
 import { planTaskExecutions, runTaskPlan } from './taskPlan.mjs';
+import { loadEvidenceContext } from './evidenceContext';
+import { buildTaskDescriptionAdf } from './taskDescription.mjs';
 
 function baseRecord(incident, template, label) {
   return {
@@ -56,6 +58,10 @@ export async function distributeTasks(incident, route) {
   if (!incident || !incident.key || templates.length === 0) return empty;
 
   const prior = await repo.listTasks(incident.key).catch(() => []);
+  // Evidence context for rich task descriptions (what happened / what to look
+  // for), fetched once per incident rather than per template.
+  const evidenceCtx = await loadEvidenceContext(incident.key).catch(() => ({}));
+  const assetRecord = incident.assetId ? await repo.getAsset(incident.assetId).catch(() => null) : null;
   const projectKey = route.projectKey || incident.projectKey || null;
   let defaultIssueTypeId = route.issueTypeId || null;
   const actions = planTaskExecutions({ templates, existingTasks: prior, projectKey });
@@ -165,9 +171,17 @@ export async function distributeTasks(incident, route) {
           projectKey,
           issueTypeId: template.issueTypeId || defaultIssueTypeId,
           summary: template.summary,
-          description:
-            template.description ||
-            `${template.summary}\n\nAuto-created for ${incident.key} from routing rule ${route.ruleId || 'mapping'}.`,
+          description: buildTaskDescriptionAdf({
+            incident,
+            taskSummary: template.summary,
+            instructions: template.description || null,
+            requiresApproval: false,
+            assigneeDisplayName: assignmentFields.assigneeDisplayName,
+            teamRef: template.role || route.teamRef || incident.teamRef || null,
+            assetLocation: assetRecord && assetRecord.location,
+            environment: incident.environment || (assetRecord && assetRecord.environment) || null,
+            evidence: evidenceCtx,
+          }),
           labels: [label, 'sg-task'],
         });
         await linkIssues(issueKey, incident.key).catch(() => {});

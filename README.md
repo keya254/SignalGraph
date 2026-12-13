@@ -386,7 +386,12 @@ incidents/tasks accordingly.
 
 Task templates are capped at 10 per incident. Auto tasks are created once per incident/template using
 a deterministic Jira label, so retries and duplicate observations reuse the existing issue instead of
-creating another. A template with `requiresApproval: true` (for tenant-facing or financial work)
+creating another. Created tasks (auto, approval-gated, and generic remediations alike) carry a rich
+description built from recorded context (`src/lib/taskDescription.mjs`): what happened (signal, severity,
+first/latest signal, correlated observations, latest observation and quantified scope facts), the
+affected asset (id, location, environment, booked ads where relevant), signal-specific *what to look
+for* guidance, ownership/SLA/routing context, and how the work clears — display names only, never raw
+account IDs. A template with `requiresApproval: true` (for tenant-facing or financial work)
 creates an immutable proposal instead; the workspace shows **Follow-up tasks** with status, role and
 rationale, and an **Approve & create** action for pending tasks. Rules may also declare
 `tasksOnRecovery` templates, created only when the incident recovers (e.g. SmartAd's advertiser
