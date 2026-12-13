@@ -14,7 +14,20 @@ import { DEMO_PROJECT_KEY, DEMO_RUNBOOK_PAGE_ID } from './lib/demoConfig.mjs';
 // 'simulator' source so we can sign test events against the intake trigger.
 // Pass ?issueKey=OPS-123 to also preview the Incident Explorer payload.
 // Web triggers have no signed-in user, so all calls use api.asApp().
+//
+// Packaging hardening: this trigger is a DEV tool. It only runs when the
+// SG_DIAGNOSTICS=1 environment variable is set in the deployed environment
+// (set it on development; never set it on the production/Marketplace
+// environment). Without it the trigger is inert, so a Marketplace package
+// cannot be driven (simulated events, proposals) by anyone holding its URL.
+// The simulator source secret is also never returned in the response.
 export async function trigger(event) {
+  if (process.env.SG_DIAGNOSTICS !== '1') {
+    return {
+      error: 'diagnostics_disabled',
+      hint: 'Set the SG_DIAGNOSTICS=1 Forge variable in this environment to enable dev diagnostics.',
+    };
+  }
   const probes = await runAllProbes();
 
   let repo;
@@ -26,7 +39,17 @@ export async function trigger(event) {
 
   let simulatorSource;
   try {
-    simulatorSource = await ensureSource('simulator');
+    const source = await ensureSource('simulator');
+    simulatorSource = source
+      ? {
+          sourceId: source.sourceId,
+          enabled: source.enabled,
+          keyId: source.keyId,
+          mappingVersion: source.mappingVersion,
+          createdAt: source.createdAt,
+          hasSecret: Boolean(source.secret),
+        }
+      : null;
   } catch (e) {
     simulatorSource = { error: String(e) };
   }

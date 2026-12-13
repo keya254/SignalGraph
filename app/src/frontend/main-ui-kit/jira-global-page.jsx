@@ -723,7 +723,8 @@ const Admin = () => {
   const [newSignatureHeader, setNewSignatureHeader] = useState('');
   const [newTimestampHeader, setNewTimestampHeader] = useState('');
   const [testSource, setTestSource] = useState('');
-  const [testAsset, setTestAsset] = useState('payments-api-prod');
+  const [testAsset, setTestAsset] = useState('');
+  const [bulkText, setBulkText] = useState('');
   const [testResult, setTestResult] = useState(null);
   const [mapping, setMapping] = useState(emptyMapping);
 
@@ -794,7 +795,7 @@ const Admin = () => {
     run(async () => {
       const r = await invoke('sendTestEvent', {
         sourceId: testSource || (data.sources[0] && data.sources[0].sourceId),
-        assetId: testAsset,
+        assetId: testAsset || (data.mappings && data.mappings[0] && data.mappings[0].externalId) || 'payments-api-prod',
         environment: mapping.environment,
       });
       setTestResult(r);
@@ -813,6 +814,41 @@ const Admin = () => {
     run(async () => {
       await invoke('deleteMapping', { externalId });
       setNotice(`Removed mapping for ${externalId}.`);
+      await load();
+    });
+
+  const doBulkImport = () =>
+    run(async () => {
+      let parsed;
+      try {
+        parsed = JSON.parse(bulkText);
+      } catch (e) {
+        setError(`Invalid JSON: ${String((e && e.message) || e)}`);
+        return;
+      }
+      const rows = Array.isArray(parsed) ? parsed : parsed && parsed.mappings;
+      if (!Array.isArray(rows)) {
+        setError('Expected a JSON array of mappings, or {"mappings": [...]}.');
+        return;
+      }
+      if (rows.length > 100) {
+        setError('Import is capped at 100 mappings per run — split the file and re-run.');
+        return;
+      }
+      let ok = 0;
+      const failures = [];
+      for (const row of rows) {
+        try {
+          await invoke('saveMapping', row || {});
+          ok += 1;
+        } catch (e) {
+          failures.push(`${(row && row.externalId) || '?'}: ${String((e && e.message) || e).slice(0, 120)}`);
+        }
+      }
+      setNotice(
+        `Imported ${ok} of ${rows.length} mappings.${failures.length ? ` Failures: ${failures.slice(0, 5).join(' | ')}` : ''}`
+      );
+      if (ok === rows.length) setBulkText('');
       await load();
     });
 
@@ -1036,6 +1072,90 @@ const Admin = () => {
         </Stack>
       ) : null}
 
+      <Heading size="small">Copy-ready integration snippets</Heading>
+      <Text>
+        Replace &lt;sourceId&gt; with your source ID and &lt;sourceSecret&gt; with the secret shown once when you created it.
+        Create the source with the matching provider first, map your assets below, then send the signed test event.
+      </Text>
+      <Stack space="space.050">
+        <Text>Prometheus Alertmanager — webhook receiver (Bearer auth)</Text>
+        <CodeBlock
+          language="yaml"
+          text={[
+            'route:',
+            '  receiver: signalgraph',
+            'receivers:',
+            '  - name: signalgraph',
+            '    webhook_configs:',
+            `      - url: '${withSource(intake.providers && intake.providers.alertmanager ? intake.providers.alertmanager.url : '', '<sourceId>')}'`,
+            '        http_config:',
+            '          authorization:',
+            '            type: Bearer',
+            "            credentials: '<sourceSecret>'",
+          ].join('\n')}
+        />
+      </Stack>
+      <Stack space="space.050">
+        <Text>Grafana — webhook contact point (HMAC signature)</Text>
+        <Text>
+          Create a webhook contact point with this URL, enable HMAC signature, and set the secret to your source secret
+          (if you customized the signature/timestamp header names on the source, match them in Grafana too).
+        </Text>
+        <CodeBlock
+          language="json"
+          text={JSON.stringify(
+            {
+              name: 'SignalGraph',
+              type: 'webhook',
+              settings: {
+                url: withSource(intake.providers && intake.providers.grafana ? intake.providers.grafana.url : '', '<sourceId>'),
+                httpMethod: 'POST',
+              },
+            },
+            null,
+            2
+          )}
+        />
+      </Stack>
+      <Stack space="space.050">
+        <Text>Generic signed event — Node.js signer (your backend, hardware forwarder, or CI)</Text>
+        <CodeBlock
+          language="javascript"
+          text={[
+            "const crypto = require('crypto');",
+            "const SOURCE = '<sourceId>', KEY_ID = '<keyId>', SECRET_B64 = '<sourceSecret>';",
+            `const INTAKE = '${intake.url || '<intake-url-from-above>'}';`,
+            'const event = { signalType: \'screen_heartbeat\', assetId: \'my-screen-01\', environment: \'production\',',
+            "  status: 'open', severity: 'high', deduplicationKey: 'my-screen-01:heartbeat',",
+            "  summary: 'Player heartbeat missing for 10 minutes', evidence: { health: 'down' } };",
+            'const body = JSON.stringify(event);',
+            'const ts = String(Math.floor(Date.now() / 1000));',
+            'const eventId = `evt-${Date.now()}`;',
+            "const prefix = `v1\\nPOST\\n${SOURCE}\\n${eventId}\\n${KEY_ID}\\n${ts}\\n`;",
+            "const sig = crypto.createHmac('sha256', Buffer.from(SECRET_B64, 'base64')).update(prefix + body).digest('hex');",
+            "fetch(INTAKE, { method: 'POST', headers: { 'Content-Type': 'application/json',",
+            "  'X-SG-Source': SOURCE, 'X-SG-Event': eventId, 'X-SG-Key-Id': KEY_ID,",
+            "  'X-SG-Timestamp': ts, 'X-SG-Signature': sig }, body });",
+          ].join('\n')}
+        />
+        <Text>Send status: 'open' when it breaks and status: 'recovered' (same deduplicationKey) when it recovers again.</Text>
+      </Stack>
+      <Stack space="space.050">
+        <Text>Optional self-hosted gateway (Docker, probes your private network)</Text>
+        <CodeBlock
+          language="yaml"
+          text={[
+            'services:',
+            '  gateway:',
+            '    environment:',
+            '      - SG_CONFIG_PATH=/app/config/monitors.json',
+            '      - SG_DATA_DIR=/app/data',
+            "    # Copy external/gateway/config/monitors.example.json to monitors.json,",
+            '    # set each monitor assetId/url, and add your source id/secret + intake URL per the gateway README.',
+          ].join('\n')}
+        />
+      </Stack>
+
       <Heading size="small">Send a signed test event</Heading>
       <Inline space="space.200" alignBlock="end">
         <Labeled
@@ -1077,6 +1197,38 @@ const Admin = () => {
           Save mapping
         </Button>
       </Inline>
+
+      <Stack space="space.100">
+        <Heading size="small">Bulk import mappings (JSON)</Heading>
+        <Text>
+          Onboarding a fleet? Paste a JSON array (max 100) — each row is validated and saved individually; failures are
+          reported per asset instead of rolling back the rest.
+        </Text>
+        <CodeBlock
+          language="json"
+          text={JSON.stringify(
+            [
+              {
+                externalId: 'payments-api-prod',
+                environment: 'production',
+                sourceId: '<sourceId>',
+                projectKey: 'OPS',
+                teamRef: 'Payments Operations',
+                runbookPageId: '12345',
+                criticality: 'high',
+              },
+            ],
+            null,
+            2
+          )}
+        />
+        <TextArea name="bulkMappings" value={bulkText} onChange={field(setBulkText)} />
+        <Inline space="space.100">
+          <Button onClick={doBulkImport} isDisabled={busy || !bulkText.trim()}>
+            Import mappings
+          </Button>
+        </Inline>
+      </Stack>
 
       {mappings.length === 0 ? (
         <EmptyState header="No mappings yet" description="Add a service mapping so incidents route to the right project and owner." />

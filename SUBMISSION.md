@@ -133,9 +133,9 @@ controls the actual upload and publication.
   Alertmanager/Grafana or signed events; an optional customer-run gateway adds basic probes.
 - **Categories:** Monitoring, Incident management, Developer tools
 - **Supported products:** Jira Cloud
-- **Pricing:** undecided (free vs paid to be chosen by the owner)
+- **Pricing:** undecided — owner must choose free vs paid before submission (see Packaging notes below)
 - **Support:** add a support email/URL before submission
-- **Docs:** repository `README.md` + in-product **Sources & mappings** and **Routing rules** tabs
+- **Docs:** repository `README.md` + in-product **Integrations** (sources, copy-ready provider snippets, service mappings incl. bulk JSON import) and **Automations** (routing rules) tabs
 
 ### Permissions / scope justification
 
@@ -187,13 +187,36 @@ headers, logs, telemetry and secrets are not stored as incident evidence.
 3. Full-page workspace: graph fit to viewport + demo scope banner.
 4. Node details drawer showing health/provenance/freshness/observations.
 5. Follow-up tasks with an approval-gated task.
-6. Routing rules admin editor.
-7. Sources & mappings admin tab (provider selector, intake URLs, delivery health).
+6. Automations (routing rules) admin editor.
+7. Integrations admin tab (provider selector, intake URLs, copy-ready snippets, delivery health).
 8. Rovo agent answer citing evidence.
 9. Optional gateway quick start (Docker Compose).
 
 Also prepare: listing icon/logo, support contact, privacy policy, EULA/terms, DPA (if applicable),
 data-retention/flow disclosure, and scope justifications above.
+
+### Packaging & submission steps
+
+There is no `forge package` command; a Forge Marketplace version is produced from the deployed app:
+
+1. `cd app && npm run build:explorer && forge lint`
+2. `forge deploy -e production --non-interactive` (the version Marketplace installs from)
+3. In the Marketplace developer portal: create/select the SignalGraph listing, upload/select the
+   production app version, add listing copy/assets (icon, screenshots, videos), pricing model,
+   support/privacy/EULA URLs, then submit for review. The owner controls this step.
+4. Evidence/config expectations: `forge eligibility -e production` currently reports only
+   "webtrigger module that can egress data" — inherent to a webhook-intake product (Runs on Atlassian
+   is an optional hosting program, not a listing prerequisite; do not claim RoA eligibility).
+5. Dev-only surfaces must stay inert in production: the diagnostics web trigger only runs when the
+   `SG_DIAGNOSTICS=1` environment variable is set (set on `development` only, never on production),
+   and its response never includes source secrets. The in-app SmartAd simulator buttons are part of
+   the shipped UI (evaluation/demo affordance) — reviewers should be told they seed clearly-labelled
+   synthetic demo data on request only; nothing demo-seeds automatically on install.
+6. Pricing decision (owner): Atlassian Marketplace paid listings are priced per user on paid tiers
+   (free tier thresholds and Marketplace fees per current Partner Program terms — verify at
+   submission). Suggested starting point to validate: free up to the standard small-team threshold
+   for adoption, then a low per-user monthly price aimed at ops/field teams; support/implementation
+   services for vertical rollouts (e.g. DOOH screens, IoT fleets) are a separate revenue line.
 
 ### Clean-tenant validation checklist (required before release)
 
