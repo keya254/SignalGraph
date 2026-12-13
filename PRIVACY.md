@@ -3,12 +3,7 @@ layout: default
 title: SignalGraph Privacy Policy
 ---
 
-# SignalGraph — Privacy Policy (DRAFT — owner review required)
-
-> **Owner action required before Marketplace submission:** replace every `[OWNER: ...]`
-> placeholder (legal entity name, contact email, retention commitments, governing law),
-> confirm the repository is public if it is linked from the listing, and have this reviewed
-> against your obligations. This draft describes only what the app actually does today.
+# SignalGraph — Privacy Policy
 
 **Controller:** Brian Keya
 **Contact:** brianosiemokeya@gmail.com
@@ -52,8 +47,8 @@ files on the customer's own infrastructure and holds no Jira credentials.
 We do not sell personal data, run advertising trackers, or share tenant data with third parties
 for marketing. Data is processed by Atlassian (Forge/Jira/Confluence, and Rovo only if the
 tenant enables it and a user invokes the agent) as part of operating the app inside the
-customer's tenant. No other subprocessors are used by default: [OWNER: confirm subprocessor
-list / DPA position with Atlassian terms].
+customer's tenant. Subprocessors: Atlassian (Forge, Jira and Confluence hosting; Rovo and
+Teamwork Graph only when the tenant uses them). No other subprocessors are used by default.
 
 ## Retention and deletion
 
@@ -62,7 +57,9 @@ list / DPA position with Atlassian terms].
 - **Uninstall verified empirically (Dec 2026, test site):** uninstalling the app removes its
   Forge app storage — reinstalling starts empty. Jira issues the app created remain in the
   tenant's Jira as ordinary issues and are governed by the tenant's own Jira retention.
-- [OWNER: state any shorter retention commitment you will honour, e.g. inbox/evidence pruning.]
+- Inbox and evidence records are bounded in size and retained only as needed to operate
+  correlation, approvals, and audit while the app is installed; source secrets are retained
+  until rotated or revoked.
 
 ## Security
 

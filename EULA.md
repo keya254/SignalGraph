@@ -3,10 +3,7 @@ layout: default
 title: SignalGraph Terms (EULA)
 ---
 
-# SignalGraph — End User License Agreement (DRAFT — owner review required)
-
-> **Owner action required before Marketplace submission:** replace `[OWNER: ...]` placeholders,
-> choose governing law, and align liability caps with your pricing/support commitments.
+# SignalGraph — Terms of Service (EULA)
 
 This End User License Agreement ("Agreement") is between you (the customer organisation
 installing SignalGraph) and Brian Keya ("we"), for the SignalGraph
@@ -54,8 +51,9 @@ your retention policies.
 
 ## 5. Fees and support
 
-[OWNER: state pricing model — free tier limits, paid per-user pricing, taxes, refund policy —
-and link the Marketplace pricing page once live.]
+SignalGraph is offered through the Atlassian Marketplace under the plan shown on its
+Marketplace listing (including any free tier). Fees, taxes, and refunds are handled under
+Marketplace terms for the plan you select.
 
 Support is provided per `SUPPORT.md` and any paid support plan you purchase. Third-party
 Atlassian services (Jira, Confluence, Rovo, Teamwork Graph) are governed by Atlassian's terms
@@ -63,8 +61,10 @@ and may not be available on every plan.
 
 ## 6. Warranty and liability
 
-[OWNER: standard "as-is" disclaimer, liability cap (e.g. fees paid in the prior 12 months),
-and exclusions — have counsel review.]
+The App is provided "as is" without warranties of any kind, express or implied. To the
+maximum extent permitted by applicable law, our total liability arising from the App is
+limited to the fees paid for the App in the 12 months before the claim, and we are not liable
+for indirect, incidental, or consequential damages.
 
 ## 7. Termination
 
@@ -73,4 +73,4 @@ by nature should survive (liability, governing law) survive termination.
 
 ## 8. Governing law
 
-[OWNER: jurisdiction]. Contact: brianosiemokeya@gmail.com.
+These terms are governed by the laws of Kenya. Contact: brianosiemokeya@gmail.com.

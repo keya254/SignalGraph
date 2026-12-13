@@ -5,9 +5,6 @@ title: SignalGraph Support
 
 # SignalGraph — Support
 
-> **Owner action required before submission:** replace `[OWNER: ...]` placeholders with your
-> real support email/URL and response targets, then link this file from the Marketplace listing.
-
 ## Get help
 
 - **Support email:** brianosiemokeya@gmail.com
@@ -35,8 +32,8 @@ issues with exploit details. Rotate any source secret immediately if you suspect
 
 ## Response targets
 
-[OWNER: e.g. best-effort support for free tier; paid plans per purchased support level —
-state actual commitments only.]
+Support is provided by Brian Keya via email on a best-effort basis. No response-time SLA is
+implied for the free tier; any paid support commitments are agreed separately.
 
 ## Compatibility
 
