@@ -198,10 +198,14 @@ headers, logs, telemetry and secrets are not stored as incident evidence.
 7. Integrations admin tab (provider selector, intake URLs, copy-ready snippets, delivery health). **[owner capture]**
 8. Rovo agent answer citing evidence (action verified live via diagnostics; chat UI capture pending). **[owner capture]**
 9. Optional gateway quick start (Docker Compose).
-10. Demo control room (`demo/smartad-simulator.html`): billboard wall, PC campaign-app mock,
+0. Demo control room (`demo/smartad-simulator.html`): billboard wall, PC campaign-app mock,
     customer-communications drafts — **captured headlessly 2026-12-13** in `listing/screenshots/`
     (`demo-billboard-wall.png`, `demo-pc-and-comms.png`, `demo-incidents.png`); app icon in
     `listing/icon-512.png` (+256/128). See `listing/README.md` for the remaining owner captures.
+11. Inside Jira (owner captures 2026-12-13): workspace Overview, Tasks, Impact graph and a
+    generated remediation description (`listing/screenshots/jira-*.jpg`) — now featured on the
+    GitHub Pages site. Remaining owner captures: global page, project-tab fleet graph, issue
+    panel, admin tabs, Rovo chat.
 
 Also prepare: listing icon/logo, support contact, privacy policy, EULA/terms, DPA (if applicable),
 data-retention/flow disclosure, and scope justifications above.
