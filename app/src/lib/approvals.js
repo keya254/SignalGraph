@@ -132,6 +132,13 @@ export async function approveProposal(proposalId, { actorAccountId = null } = {}
   const incident = await repo.getIncident(proposal.issueKey);
   if (!incident) return { ok: false, error: 'incident_missing' };
 
+  // Issues are for current problems: an ad-hoc remediation for an already
+  // recovered incident is not created. (Template follow-up tasks are exempt —
+  // recovery-only communication tasks legitimately run after recovery.)
+  if (!(proposal.payload && proposal.payload.taskKey) && incident.state === 'recovered') {
+    return { ok: false, error: 'incident_recovered' };
+  }
+
   // Atomically consume the approval.
   await repo.putProposal({ ...proposal, status: 'executing', startedAt: new Date().toISOString() });
 
@@ -182,8 +189,10 @@ export async function approveProposal(proposalId, { actorAccountId = null } = {}
   }
   await linkIssues(remediationIssueKey, proposal.issueKey);
 
-  if (!alreadyExisted && proposal.payload && proposal.payload.assigneeAccountId) {
-    await assignIssue(remediationIssueKey, proposal.payload.assigneeAccountId).catch(() => {});
+  const defaultAssignee =
+    (proposal.payload && proposal.payload.assigneeAccountId) || incident.assigneeAccountId || null;
+  if (!alreadyExisted && defaultAssignee) {
+    await assignIssue(remediationIssueKey, defaultAssignee).catch(() => {});
   }
   if (!alreadyExisted && proposal.payload && Array.isArray(proposal.payload.watcherAccountIds)) {
     await addWatchers(remediationIssueKey, proposal.payload.watcherAccountIds);

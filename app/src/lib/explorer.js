@@ -4,6 +4,7 @@ import { deriveServiceHealth, latestObservation } from './nodeHealth.mjs';
 import { deriveDemoScope } from './demoScope.mjs';
 import { deriveBriefing } from './briefing.mjs';
 import { assessServices, summarizeImpact } from './impactAssessment.mjs';
+import { findIssueByLabel } from './jiraIssues';
 
 // Node palette by kind. Status (observed/configured/inferred/unknown) is conveyed
 // in the node label + data.meta, not by recolouring facts as causality.
@@ -440,9 +441,17 @@ export async function getIncidentContext(issueKey, options = {}) {
       summary: (p.payload && p.payload.summary) || null,
     }));
 
+  // Existing ad-hoc remediation for this incident (deterministic label), so
+  // the UI can show/open it instead of offering to create a duplicate.
+  const remediationLabel = `sg-remediation-${String(issueKey).toLowerCase()}`;
+  const existingRemediationKey = incident.projectKey
+    ? await findIssueByLabel(incident.projectKey, remediationLabel).catch(() => null)
+    : null;
+
   return {
     issueKey,
     incident,
+    remediation: existingRemediationKey ? { issueKey: existingRemediationKey, label: remediationLabel } : null,
     correlation: correlation || null,
     evidence,
     observations,

@@ -600,7 +600,7 @@ function IncidentSummary({ data }) {
   );
 }
 
-function Approvals({ issueKey, proposal, setProposal, onNotify, onExecuted }) {
+function Approvals({ issueKey, proposal, setProposal, onNotify, onExecuted, existingRemediation, incidentState }) {
   const [busy, setBusy] = useState(null); // 'propose' | 'approve' | null
 
   const propose = async () => {
@@ -612,7 +612,7 @@ function Approvals({ issueKey, proposal, setProposal, onNotify, onExecuted }) {
       });
       setProposal(p);
       onNotify(
-        `Step 1 done: proposal created (pending). Now click “Approve & create linked remediation” — it expires ${fmtDate(p.expiresAt)}. Nothing has been created in Jira yet.`,
+        `Proposal created — now approve it to create the linked remediation (expires ${fmtDate(p.expiresAt)}). Nothing is in Jira yet.`,
         'info'
       );
     } catch (e) {
@@ -632,7 +632,7 @@ function Approvals({ issueKey, proposal, setProposal, onNotify, onExecuted }) {
         setProposal({ ...proposal, status: 'executed', remediationIssueKey: key });
         onNotify(
           key
-            ? `Created linked remediation ${key} (linked to ${issueKey}). Open it from the button below — a human still needs to do the remediation work itself.`
+            ? `${r.alreadyExisted ? 'Already existed: reused' : 'Created linked remediation'} ${key} (linked to ${issueKey}, tagged sg-remediation-${String(issueKey).toLowerCase()}).`
             : 'Proposal approved and executed.',
           'success',
           key
@@ -640,7 +640,9 @@ function Approvals({ issueKey, proposal, setProposal, onNotify, onExecuted }) {
         if (onExecuted) await onExecuted();
       } else if (r.error === 'expired') {
         setProposal({ ...proposal, status: 'expired' });
-        onNotify('This proposal expired (15-minute window). Click “Propose remediation” again, then approve promptly.', 'error');
+        onNotify('This proposal expired (15-minute window) — nothing was created. Propose again below.', 'error');
+      } else if (r.error === 'incident_recovered') {
+        onNotify('This incident has already recovered — no remediation issue is created for a problem that no longer exists.', 'error');
       } else {
         onNotify(`Approve failed: ${r.error}. Nothing was created — check the proposal state and try again.`, 'error');
       }
@@ -655,66 +657,65 @@ function Approvals({ issueKey, proposal, setProposal, onNotify, onExecuted }) {
   const locallyExpired =
     proposal && proposal.status === 'pending' && proposal.expiresAt && now > Date.parse(proposal.expiresAt);
   const effectiveStatus = !proposal ? null : locallyExpired ? 'expired' : proposal.status;
-  const executed = effectiveStatus === 'executed';
   const expired = effectiveStatus === 'expired';
   const pending = effectiveStatus === 'pending';
 
-  return (
-    <div>
-      {!proposal ? (
-        <div style={{ fontSize: 13, color: palette.subtle, lineHeight: 1.5 }}>
-          <strong style={{ color: palette.text }}>Two steps:</strong> (1) propose a remediation, then (2) approve it.
-          Nothing is created in Jira until you approve, and a proposal expires after 15 minutes.
-        </div>
-      ) : (
-        <div style={{ fontSize: 13, display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-          <span>Proposal <code>{proposal.proposalId}</code></span>
-          <span style={chip(effectiveStatus, executed ? palette.success : expired ? palette.danger : palette.warning)}>
-            {executed ? 'approved & executed' : expired ? 'expired' : 'pending approval'}
-          </span>
-          {pending && proposal.expiresAt ? (
-            <span style={{ color: palette.subtle, fontSize: 12 }}>expires {fmtDate(proposal.expiresAt)}</span>
-          ) : null}
-        </div>
-      )}
-
-      <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-        <button
-          style={button(!pending)}
-          onClick={propose}
-          disabled={busy !== null || pending}
-          title={pending ? 'A proposal is already pending — approve it or let it expire' : 'Step 1: create an immutable remediation proposal'}
-        >
-          {busy === 'propose' ? 'Proposing…' : executed || expired ? 'Propose a new remediation' : '1 · Propose remediation'}
-        </button>
-        <button
-          style={button(pending)}
-          onClick={approve}
-          disabled={busy !== null || !pending}
-          title={pending ? 'Step 2: execute — creates a linked Jira remediation issue' : 'Create a proposal first (step 1)'}
-        >
-          {busy === 'approve'
-            ? 'Creating remediation…'
-            : executed
-              ? 'Remediation created ✓'
-              : expired
-                ? 'Proposal expired'
-                : '2 · Approve & create linked remediation'}
-        </button>
-      </div>
-
-      {!proposal ? (
-        <div style={{ fontSize: 12, color: palette.subtle, marginTop: 6 }}>The Approve button activates once a proposal exists.</div>
-      ) : null}
-      {executed && proposal.remediationIssueKey ? (
+  // Already-created remediation (found by deterministic label, or executed
+  // this session): show it, never offer to create a second one.
+  const existingKey =
+    (existingRemediation && existingRemediation.issueKey) ||
+    (proposal && proposal.remediationIssueKey) ||
+    null;
+  if (existingKey) {
+    const label =
+      (existingRemediation && existingRemediation.label) || `sg-remediation-${String(issueKey).toLowerCase()}`;
+    return (
+      <div style={{ fontSize: 13, lineHeight: 1.5 }}>
+        <span style={chip('created', palette.success)}>Created</span>{' '}
+        <strong>{existingKey}</strong> is the linked remediation for {issueKey} — tagged{' '}
+        <code>{label}</code>, assigned per the incident owner, and linked from the incident. One remediation per
+        incident: SignalGraph checks this tag before creating anything, so no duplicate can be created here.
         <div style={{ marginTop: 8 }}>
-          <button style={button(false)} onClick={() => router.open({ target: 'issue', issueKey: proposal.remediationIssueKey })}>
-            Open {proposal.remediationIssueKey}
+          <button style={button(true)} onClick={() => router.open({ target: 'issue', issueKey: existingKey })}>
+            Open {existingKey}
           </button>
         </div>
-      ) : null}
+      </div>
+    );
+  }
+
+  // Issues are for current problems.
+  if (incidentState === 'recovered') {
+    return (
+      <div style={{ fontSize: 13, color: palette.subtle, lineHeight: 1.5 }}>
+        This incident has already recovered — no new remediation issue is needed. Any remaining communication work
+        (for example advertiser all-clear notices) is in <strong>Follow-up tasks</strong>.
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <div style={{ fontSize: 13, color: palette.subtle, lineHeight: 1.5 }}>
+        {pending
+          ? `Proposal pending — approve to create ONE linked remediation issue (tagged sg-remediation-${String(issueKey).toLowerCase()}, assigned to the incident owner). Expires ${fmtDate(proposal.expiresAt)}.`
+          : expired
+            ? 'The last proposal expired without creating anything. Propose again when ready.'
+            : 'Optional ad-hoc remediation beyond the follow-up tasks: propose it, approve it, and one linked issue is created — duplicates are prevented by tag.'}
+      </div>
+      <div style={{ marginTop: 10 }}>
+        {pending ? (
+          <button style={button(true)} onClick={approve} disabled={busy !== null}>
+            {busy === 'approve' ? 'Creating remediation…' : 'Approve & create linked remediation'}
+          </button>
+        ) : (
+          <button style={button(true)} onClick={propose} disabled={busy !== null}>
+            {busy === 'propose' ? 'Proposing…' : expired ? 'Propose remediation again' : 'Propose remediation'}
+          </button>
+        )}
+      </div>
       {expired ? (
-        <div style={{ fontSize: 12, color: palette.danger, marginTop: 6 }}>This proposal expired without creating anything. Propose a new one above.</div>
+        <div style={{ fontSize: 12, color: palette.danger, marginTop: 6 }}>Expired proposals create nothing — the button above starts a fresh one.</div>
       ) : null}
     </div>
   );
@@ -817,7 +818,7 @@ function DetailsDrawer({ node, observations, onClose }) {
   );
 }
 
-function TaskPlan({ tasks, onApprove, onRepropose }) {
+function TaskPlan({ tasks, onApprove, onRepropose, incidentState }) {
   if (!tasks || !tasks.length) {
     return <div style={{ fontSize: 13, color: palette.subtle }}>No follow-up tasks configured for this incident.</div>;
   }
@@ -864,6 +865,11 @@ function TaskPlan({ tasks, onApprove, onRepropose }) {
               {task.skills && task.skills.length ? ` · ${task.skills.join(', ')}` : ''}
             </div>
             {task.rationale ? <div style={{ fontSize: 12, color: palette.subtle }}>{task.rationale}</div> : null}
+            {task.status === 'pending-approval' && incidentState === 'recovered' && !task.recoveryOnly ? (
+              <div style={{ fontSize: 12, color: palette.warning, fontWeight: 600 }}>
+                Incident already recovered — approve only if this work is still needed (issues are for current problems).
+              </div>
+            ) : null}
             {task.status === 'pending-approval' && proposalExpired(task) ? (
               <div style={{ fontSize: 12, color: palette.danger, fontWeight: 600 }}>
                 Proposal expired{task.proposalExpiresAt ? ` (${fmtDate(task.proposalExpiresAt)})` : ''} — nothing was created. Create a fresh proposal, then approve it.
@@ -1666,17 +1672,19 @@ export default function App() {
           <div id="sg-tasks" style={{ scrollMarginTop: 12, padding: '12px 16px 16px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 360px), 1fr))', gap: 12, alignItems: 'start' }}>
             <div style={{ ...card, borderRadius: 8 }}>
               <Section title="Follow-up tasks" compact>
-                <TaskPlan tasks={data.tasks} onApprove={approveTask} onRepropose={reproposeTask} />
+                <TaskPlan tasks={data.tasks} onApprove={approveTask} onRepropose={reproposeTask} incidentState={incident.state} />
               </Section>
             </div>
             <div style={{ ...card, borderRadius: 8 }}>
-              <Section title="Approvals" compact>
+              <Section title="Ad-hoc remediation" compact>
                 <Approvals
                   issueKey={issueKey}
                   proposal={proposal}
                   setProposal={setProposal}
                   onNotify={notify}
                   onExecuted={reload}
+                  existingRemediation={data.remediation}
+                  incidentState={incident && incident.state}
                 />
               </Section>
             </div>
@@ -1752,18 +1760,9 @@ export default function App() {
           </Section>
           <div id="sg-tasks" style={{ scrollMarginTop: 12 }}>
             <Section title="Follow-up tasks">
-              <TaskPlan tasks={data.tasks} onApprove={approveTask} onRepropose={reproposeTask} />
+              <TaskPlan tasks={data.tasks} onApprove={approveTask} onRepropose={reproposeTask} incidentState={incident.state} />
             </Section>
           </div>
-          <Section title="Approvals">
-            <Approvals
-              issueKey={issueKey}
-              proposal={proposal}
-              setProposal={setProposal}
-              onNotify={notify}
-              onExecuted={reload}
-            />
-          </Section>
           <DetailsDrawer node={selected} observations={observations} onClose={() => setSelected(null)} />
         </>
       ) : null}
