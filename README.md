@@ -32,6 +32,70 @@ remediation.
 
 ---
 
+## Coming next — planned monitoring coverage (highlighted, not yet shipped)
+
+Two additions we consider essential, and are highlighting now so the direction is clear. **Both are
+planned, not implemented:** today only Prometheus Alertmanager, Grafana, normalized signed events and
+the optional gateway probes are supported (see [Integrations-first onboarding](#integrations-first-onboarding)).
+When they ship, they will follow the same model as everything above — signals collected over time →
+pattern/trend detected → **one** SignalGraph incident (never a ticket per raw event) → ownership,
+impact graph and report → approval-gated remediation for a human to approve.
+
+### 1. Mobile app health — crashes, uninstalls and ratings trending down
+
+For a company whose customers live in its mobile app, a single crash report is noise — a crash
+spike on a new release, a rating sliding from 4.6 to 3.9, uninstalls climbing, is a product
+emergency. Planned coverage:
+
+- **Signals, collected over time from wherever the company can fetch them** — crash and ANR
+  (app-not-responding) rates, affected app version / OS / device, top crash signatures; uninstall
+  and session trends; store rating and review-score movement. Sources would be the company's
+  existing crash/app-performance tooling and store reporting, forwarded as signed/provider events.
+- **SignalGraph shows the trend, then raises one ticket.** Crash rate vs. its own recent baseline,
+  split by version/platform, is plotted in the incident; when a threshold/break is detected,
+  SignalGraph files one incident routed to the mobile team — with the trend chart, top crashes,
+  affected version and quantified scope in the briefing, not a ticket per crash.
+- **Remediation is proposed for approval.** Guided follow-up tasks (triage the top crash, hotfix or
+  roll back the release, respond to the review trend) are created as today: auto tasks once, or an
+  approval-gated proposal a human approves first. The incident clears only when monitoring shows
+  the crash rate back to baseline on the fixed version — the same recovery-verified model as
+  server incidents.
+
+### 2. API & web under attack — request floods, brute force and suspicious traffic
+
+When an API or web app is being flooded with requests, brute-forced, scraped or otherwise
+targeted, the raw firehose (which IP? which endpoint? is it a spike or an attack?) is exactly what
+no one has time to assemble by hand. Planned coverage:
+
+- **Signals, collected over time** — request-rate surges and DDoS-like floods, authentication-
+  failure / brute-force patterns, 4xx–5xx surges per endpoint, and WAF/CDN/firewall events,
+  broken down by affected service, endpoint and source IP. Evidence stays bounded and redacted
+  (IPs, endpoints, counts, timeline — never payloads, credentials or customer data).
+- **SignalGraph plots what happened and which service was hit.** Repeated events correlate into
+  one attack/flood incident per pattern, with a timeline graph of volume over time, the affected
+  service/endpoint(s), and the source IPs driving it — routed to the platform/security owners
+  from the service mapping (or triage, never a guessed owner).
+- **Actions are proposed, a human approves, and a report is generated.** SignalGraph proposes
+  concrete next steps as approval-gated tasks — e.g. block or rate-limit the offending IPs at the
+  customer's WAF/CDN/firewall (executed by that customer's tooling once integrated, never
+  automatically by SignalGraph), tighten a WAF/auth rule, or scale the affected service — and
+  produces an incident report: what happened, what service was affected, which IPs/endpoints were
+  involved, what was done, and the recommended way forward. Nothing blocks an IP without an
+  explicit human approval, consistent with the existing approval model.
+
+### Other essential monitoring on the same roadmap
+
+| Area | Signals | Planned SignalGraph view | Status |
+|---|---|---|---|
+| Uptime, latency & error-rate SLOs | HTTP health, latency, 5xx rate, burn-rate alerting | Trend per service; incident when a SLO threshold breaks | Gateway `http_health` + Alertmanager/Grafana today; SLO/trend views planned |
+| Web/API security hygiene | Expired/soon-expiring TLS certificates, missing security headers, exposed paths | Finding linked to the owning service/team | Basic hygiene checks in the gateway today; certificate-expiry coverage planned |
+| CI/CD & dependencies | Failed pipelines, vulnerable/outdated dependencies | Finding/incident routed to the repo/service owner | Planned connectors (GitHub); version-drift check in the gateway today |
+| Cloud & platform | CloudWatch/Datadog-style infra alerts, queue/storage saturation | One incident per service pattern, with runbook | Planned connectors |
+| Application errors | Production exceptions/crashes aggregated by issue | Trend + affected release (feeds §1 above) | Planned connector (Sentry) |
+| IoT / edge fleets | Heartbeat loss, stale telemetry, device cohorts offline | Fleet view + per-device incidents | Signed events/gateway today; MQTT planned |
+
+---
+
 ## Golden demo
 
 1. Open **Apps → SignalGraph** (Operations dashboard), or the **SignalGraph tab** on the SMAD project —
@@ -199,6 +263,9 @@ site (see `BUILD-PLAN.md` I6). They are not yet validated against a customer's o
 
 Additional providers remain planned: **Uptime Kuma**, **GitHub** CI/security events and **Sentry**.
 Validate each vendor's exact notification path and entitlements before advertising direct support.
+Planned monitoring *coverage* built on those sources — mobile crash/uninstall/rating trends and
+API/web flood-and-attack correlation with generated reports and approval-gated response actions —
+is highlighted in [Coming next](#coming-next--planned-monitoring-coverage-highlighted-not-yet-shipped).
 
 All integrations normalize into SignalGraph's common event contract before correlation. Vendor
 signatures and payloads are not interchangeable with SignalGraph's `X-SG-*` contract, so every direct

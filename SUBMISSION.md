@@ -90,6 +90,12 @@ Flow (Vite), Atlassian UI Kit, Zod, native `rovo:agent` + `action`.
   Prometheus Alertmanager and Grafana adapters are implemented, unit-tested and live-validated:
   a real Alertmanager container delivered a signed alert (`AQF-65`) and a Grafana-signed payload
   created `AQF-72`. Other connectors are planned, not implemented.
+- Highlighted roadmap additions — mobile crash/uninstall/rating trend detection and API/web
+  flood/attack correlation with a generated incident report and approval-gated response actions
+  (e.g. proposed IP block/rate-limit tasks; never automatic) — are planned, **not implemented**,
+  and are labelled as such in the README ("Coming next") and on the GitHub Pages site. Other
+  essential monitoring (SLO burn, TLS expiry, CI failures, advisory-backed dependency findings,
+  cloud saturation) is on the same roadmap (`BUILD-PLAN.md` I9–I11).
 - The incident workspace is implemented: a compact Jira issue panel with **Open full incident** and a
   dedicated full-page Custom UI `jira:projectPage` with fit-to-view, search, list view, a node detail
   drawer, and typed node health separate from incident lifecycle. Downstream services are classified

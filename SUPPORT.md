@@ -42,4 +42,7 @@ and tested with real deliveries; other providers (Uptime Kuma, GitHub, Sentry, D
 CloudWatch, MQTT) are planned and are labelled as such in-product until validated — if your
 tool isn't listed as available, forward signed events via API/gateway today or contact us.
 Teamwork Graph enrichment is optional and falls back to the labelled local mapping when
-unavailable.
+unavailable. Highlighted planned coverage — mobile crash/uninstall/rating trend monitoring and
+API/web flood-and-attack correlation with incident reports and approval-gated response actions
+(see `README.md` "Coming next") — is **not yet supported**; please don't file bug reports against
+it as if it were shipped.
